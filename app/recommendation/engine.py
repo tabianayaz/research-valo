@@ -315,6 +315,12 @@ def store_recommendation(repo: Repository, result: RecommendationResult) -> int:
             "fidelity_scores": config.fidelity_scores,
             "pool_size": result.pool_size,
             "excluded": result.excluded,
+            # Full ranking (not only the top N): the Random condition draws from the
+            # candidates outside the top N and its score is kept for analysis.
+            "ranking": [
+                {"crosshair_id": c.crosshair.crosshair_id, "rank": c.rank, "score": c.score}
+                for c in result.ranked
+            ],
         },
         profile=result.profile.to_dict(),
         source_session_ids=result.profile.source_session_ids,

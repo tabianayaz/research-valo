@@ -283,16 +283,19 @@ distance 200/350 px, 3000 ms timeout per target.
    session of the same task. Task parameters are unchanged; since protocol-3
    the candidate condition uses its own seed, so the target sequence differs.
    In participant mode the controlled post-baseline run is the **crosshair
-   evaluation** (Phase 5): the participant selects one candidate, then runs
-   Candidate and Standard (baseline crosshair repeated) in the stored order
-   CS or SC, each with a familiarization block. See 「クロスヘア条件の比較方法」
+   evaluation** (Phase 5): the participant selects one candidate, a Random
+   candidate is drawn from outside the top N, then the participant runs
+   Candidate, Standard (baseline crosshair repeated) and Random in one of six
+   stored orders (CSR … RSC), each with a familiarization block. Participants
+   assigned before schema 7 keep CS / SC (Candidate and Standard only). See 「クロスヘア条件の比較方法」
    in `docs/experiment_protocol.md`.
 5. **Comparison** (`app/analysis/comparison.py`): candidate minus baseline for
    every metric, % difference for times and distances only, percentage points
    for ratios, with caveats (single sessions, order/practice effect,
    placeholders, moving at onset). No statistical test. *Export CSV* writes the
    table. For a crosshair evaluation the page also shows Baseline→Standard,
-   Baseline→Candidate and Standard→Candidate. History lists all sessions
+   Baseline→Candidate and Standard→Candidate, plus Baseline→Random,
+   Standard→Random and Random→Candidate. History lists all sessions
    (double-click opens them) and all recommendation runs.
 
 ## Timing conventions
@@ -392,9 +395,9 @@ by the software. They need confirmation (e.g. with the supervisor):
     (`recommendation`, `confirmed: false`). Every rule is a placeholder
     hypothesis; none is validated. Also undecided: top N, and whether source
     fidelity should influence the score at all.
-13. **Re-test design.** Candidate and Standard sessions always follow the
-    baseline (order effect); their order is counterbalanced (CS / SC,
-    placeholder allocation) and each condition uses its own seed (placeholder
+13. **Re-test design.** Candidate, Standard and Random sessions always follow
+    the baseline (order effect); their order is counterbalanced (six orders,
+    placeholder allocation; legacy CS / SC) and each condition uses its own seed (placeholder
     values). Undecided: number of sessions per condition, washout / rest
     duration, familiarization length, and the allocation method. Evaluation
     sessions are compared with the initial baseline; individual debug re-tests

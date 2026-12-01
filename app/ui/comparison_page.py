@@ -114,7 +114,7 @@ class ComparisonPage(BasePage):
         self.content.addWidget(self.chart_card)
 
         self.condition_comparison: ConditionComparison | None = None
-        self.evaluation_card = Card("Crosshair evaluation: three conditions")
+        self.evaluation_card = Card("Crosshair evaluation: condition comparison")
         evaluation_row = QHBoxLayout()
         self.evaluation_combo = combo_box(320)
         self.evaluation_combo.currentIndexChanged.connect(self._on_evaluation_changed)
@@ -333,6 +333,11 @@ class ComparisonPage(BasePage):
             return
         self.condition_comparison = comp
         e = comp.evaluation
+        conditions = list(comp.analyses)
+        columns = ["Metric", *(CONDITION_LABELS[c] for c in conditions),
+                   *(f"{p.reference_label} → {p.compared_label}" for p in comp.pairs)]
+        self.evaluation_table.setColumnCount(len(columns))
+        self.evaluation_table.setHorizontalHeaderLabels([tr(c) for c in columns])
         sessions = "  ·  ".join(
             f"{tr(CONDITION_LABELS[c])}: " + (f"#{a.session.session_id}" if a else tr("not recorded"))
             for c, a in comp.analyses.items())
@@ -341,6 +346,7 @@ class ComparisonPage(BasePage):
                group=e.condition_order_group,
                order=" → ".join(tr(CONDITION_LABELS[Condition(c)]) for c in e.condition_order),
                candidate=e.selected_candidate_id, protocol=e.protocol_version or "–")
+            + (tr("  ·  random candidate #{random}", random=e.random_candidate_id) if e.has_random else "")
             + "\n" + sessions)
         self.evaluation_caveats.show_message(
             tr("Caveats:") + " " + " ".join(tr_message(c) for c in comp.caveats), Banner.Kind.WARNING)
@@ -348,7 +354,7 @@ class ComparisonPage(BasePage):
         self.evaluation_table.setRowCount(len(metric_names))
         for r, name in enumerate(metric_names):
             values = [tr(METRICS[name].label)]
-            for condition in CONDITION_LABELS:
+            for condition in conditions:
                 analysis = comp.analyses[condition]
                 values.append(format_metric(name, analysis.metrics.get(name)) if analysis else "–")
             for pair in comp.pairs:
@@ -357,7 +363,7 @@ class ComparisonPage(BasePage):
                 values.append(tr(template, **parts))
             for c, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if 0 < c < 4:
+                if 0 < c <= len(conditions):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.evaluation_table.setItem(r, c, item)
         self.evaluation_table.resizeRowsToContents()

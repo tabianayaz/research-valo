@@ -4,10 +4,12 @@ Flow::
 
     initial BASELINE (three tasks, standard crosshair)
     -> profile + recommendation from those initial baseline sessions only
-    -> the participant selects one candidate (fixed afterwards)
-    -> stored condition order CS or SC (``app.experiment.conditions``)
-    -> condition 1 -> condition 2 (each a controlled three-task assessment
-       with a familiarization block) -> descriptive three-condition comparison
+    -> the participant selects one candidate (fixed afterwards); for a
+       three-condition order a Random candidate is drawn from outside the top N
+    -> stored condition order, e.g. CSR (``app.experiment.conditions``;
+       legacy participants: CS or SC)
+    -> one controlled three-task assessment per condition, each with a
+       familiarization block -> descriptive comparison of all conditions
 
 STANDARD repeats the exact crosshair of the initial baseline sessions (taken
 from their stored crosshair snapshot, never from the current configuration
@@ -16,6 +18,7 @@ file). Nothing here infers metadata for historical sessions.
 
 from __future__ import annotations
 
+import random
 from dataclasses import asdict
 from typing import Any
 
@@ -113,6 +116,36 @@ def current_standard_differences(configured: CrosshairRecord, px_per_unit: float
     return snapshot_differences(baseline_snapshot, crosshair_snapshot(configured, px_per_unit))
 
 
+# ------------------------------------------------------------ random candidate
+def random_candidate_pool(repo: Repository, recommendation: dict[str, Any],
+                          standard: CrosshairRecord) -> list[dict[str, Any]]:
+    """Candidates the Random condition may draw from: every scored candidate outside the top N.
+
+    Uses the full ranking stored with the recommendation run. Runs stored before
+    the ranking was kept fall back to the current candidate pool (same exclusions
+    as the engine: baseline-identical and duplicate parameter sets), without scores.
+    """
+    top = {int(c["crosshair_id"]) for c in recommendation["candidates"]}
+    ranking = (recommendation.get("weights") or {}).get("ranking")
+    if ranking is not None:
+        entries = [{"crosshair_id": int(r["crosshair_id"]), "rank": int(r["rank"]), "score": float(r["score"])}
+                   for r in ranking]
+    else:
+        from app.recommendation.engine import candidate_pool
+        pool, _ = candidate_pool(repo, standard)
+        entries = [{"crosshair_id": r.crosshair_id, "rank": None, "score": None} for r in pool]
+    entries = [e for e in entries if e["crosshair_id"] not in top and repo.get_crosshair(e["crosshair_id"])]
+    return sorted(entries, key=lambda e: e["crosshair_id"])
+
+
+def draw_random_candidate(pool: list[dict[str, Any]], seed: int) -> int:
+    """Deterministic draw: the same pool and seed always give the same crosshair."""
+    if not pool:
+        raise EvaluationError("No candidate outside the recommended top candidates is available for the "
+                              "Random condition. Add more candidate crosshairs first.")
+    return int(random.Random(seed).choice(pool)["crosshair_id"])
+
+
 # ---------------------------------------------------------------- the cycle
 def start_evaluation(repo: Repository, protocol, player_id: str, recommendation_id: int,
                      candidate_id: int) -> ConditionEvaluation:
@@ -137,6 +170,12 @@ def start_evaluation(repo: Repository, protocol, player_id: str, recommendation_
             reference.crosshair_snapshot,
             crosshair_snapshot(standard, reference.crosshair_snapshot.get("px_per_unit"))):
         raise EvaluationError("The stored standard crosshair no longer matches the baseline crosshair snapshot.")
+    random_fields: dict[str, Any] = {}
+    if str(Condition.RANDOM) in player.condition_order:
+        pool = random_candidate_pool(repo, recommendation, standard)
+        seed = int(protocol.random_candidate_seed_base) + int(player.task_order_sequence)
+        random_fields = {"random_candidate_id": draw_random_candidate(pool, seed),
+                         "random_candidate_seed": seed, "random_candidate_pool": pool}
     return repo.create_condition_evaluation(ConditionEvaluation(
         player_id=player_id,
         recommendation_id=recommendation_id,
@@ -149,6 +188,7 @@ def start_evaluation(repo: Repository, protocol, player_id: str, recommendation_
         condition_assignment_method=player.condition_assignment_method,
         protocol_version=protocol.version,
         protocol_snapshot=protocol.stored_snapshot(),
+        **random_fields,
     ))
 
 
@@ -156,6 +196,10 @@ def condition_crosshair(repo: Repository, evaluation: ConditionEvaluation,
                         condition: Condition | str) -> CrosshairRecord:
     if Condition(condition) == Condition.CANDIDATE:
         record = repo.get_crosshair(evaluation.selected_candidate_id)
+    elif Condition(condition) == Condition.RANDOM:
+        if evaluation.random_candidate_id is None:
+            raise EvaluationError("This crosshair evaluation has no Random condition.")
+        record = repo.get_crosshair(evaluation.random_candidate_id)
     else:
         record = repo.get_crosshair(evaluation.standard_crosshair_id)
         if record is not None and snapshot_differences(
@@ -207,7 +251,7 @@ def evaluation_sessions(repo: Repository, evaluation: ConditionEvaluation) -> di
         session = repo.get_session(int(session_id))
         if session is not None:
             result[str(Condition.BASELINE)][task] = session
-    for condition in (Condition.STANDARD, Condition.CANDIDATE):
+    for condition in (Condition(c) for c in evaluation.condition_order):
         result[str(condition)] = {}
         for session in repo.list_sessions(evaluation.player_id, condition=condition,
                                           status=SessionStatus.COMPLETED,

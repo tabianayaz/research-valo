@@ -387,7 +387,7 @@ JA: dict[str, str] = {
     "condition or crosshair.":
         "この参加者には未完了の統制測定があります。条件やクロスヘアを変更する前に、それを再開してください。",
     "Next assessment: Crosshair evaluation": "次の測定: クロスヘア評価",
-    "Crosshair evaluation — part {position} of 2": "クロスヘア評価 — 全2部のうち第{position}部",
+    "Crosshair evaluation — part {position} of {total}": "クロスヘア評価 — 全{total}部のうち第{position}部",
     "Next familiarization:\n{task}": "次の慣熟:\n{task}",
     "Next familiarization: {task}": "次の慣熟: {task}",
     "Resume crosshair evaluation": "クロスヘア評価を再開",
@@ -397,8 +397,8 @@ JA: dict[str, str] = {
         "研究者表示: 評価 #{evaluation_id}、順序 {group}、次の条件 {condition}",
     "Crosshair evaluation complete. All assigned tasks were recorded.":
         "クロスヘア評価が完了しました。割り当てられたすべての課題が記録されました。",
-    "Part {position} of 2 complete. Next assessment: Crosshair evaluation":
-        "全2部のうち第{position}部が完了しました。次の測定: クロスヘア評価",
+    "Part {position} of {total} complete. Next assessment: Crosshair evaluation":
+        "全{total}部のうち第{position}部が完了しました。次の測定: クロスヘア評価",
     "Controlled post-baseline assessments run as a crosshair evaluation: select one candidate on the "
     "Recommendation page (“Select for crosshair evaluation”).":
         "ベースライン後の統制測定はクロスヘア評価として実施します。推薦ページで候補を1つ選んでください"
@@ -731,7 +731,7 @@ JA: dict[str, str] = {
         "（順序効果）。候補セッションは別のシードを使用しています（課題パラメータは同じで、ターゲット系列が異なる）。"
         "シード間で難易度が等しいとは主張しません。",
     # three-condition comparison (Phase 5)
-    "Crosshair evaluation: three conditions": "クロスヘア評価: 3条件の比較",
+    "Crosshair evaluation: condition comparison": "クロスヘア評価: 条件の比較",
     "Evaluation": "評価",
     "Evaluation #{evaluation_id}  ·  recommendation #{recommendation_id}  ·  {status}":
         "評価 #{evaluation_id}  ·  推薦 #{recommendation_id}  ·  {status}",
@@ -746,6 +746,20 @@ JA: dict[str, str] = {
     "Baseline → Standard": "ベースライン → 標準",
     "Baseline → Candidate": "ベースライン → 候補",
     "Standard → Candidate": "標準 → 候補",
+    "Random": "ランダム",
+    "Baseline → Random": "ベースライン → ランダム",
+    "Standard → Random": "標準 → ランダム",
+    "Random → Candidate": "ランダム → 候補",
+    "  ·  random candidate #{random}": "  ·  ランダム候補 #{random}",
+    "higher with random": "ランダムの方が高い",
+    "lower with random": "ランダムの方が低い",
+    "Random is one candidate drawn by chance from outside the recommended top candidates; a single "
+    "participant's Random–Candidate difference says little about the score. Compare across participants.":
+        "ランダムは推薦上位以外から偶然に選ばれた1つの候補です。1人の参加者のランダム–候補の差だけでは"
+        "スコアについてほとんど分かりません。参加者全体で比較してください。",
+    "No candidate outside the recommended top candidates is available for the Random condition. Add more "
+    "candidate crosshairs first.":
+        "ランダム条件に使える候補（推薦上位以外）がありません。先に候補クロスヘアを追加してください。",
     "higher with standard": "標準の方が高い",
     "lower with standard": "標準の方が低い",
     "{other} condition was {amount} higher than {reference} condition.":

@@ -214,18 +214,38 @@ def compare_sessions(repo: Repository, candidate_session_id: int) -> SessionComp
 
 
 # ------------------------------------------------- three-condition comparison
-CONDITION_LABELS = {Condition.BASELINE: "Baseline", Condition.STANDARD: "Standard", Condition.CANDIDATE: "Candidate"}
+CONDITION_LABELS = {Condition.BASELINE: "Baseline", Condition.STANDARD: "Standard",
+                    Condition.CANDIDATE: "Candidate", Condition.RANDOM: "Random"}
 CONDITION_PAIRS = (
     (Condition.BASELINE, Condition.STANDARD),
     (Condition.BASELINE, Condition.CANDIDATE),
     (Condition.STANDARD, Condition.CANDIDATE),
 )
+# Added when the evaluation has a Random condition: Random against the Standard
+# control, and Candidate against Random (does the score beat a random pick?).
+RANDOM_CONDITION_PAIRS = (
+    (Condition.BASELINE, Condition.RANDOM),
+    (Condition.STANDARD, Condition.RANDOM),
+    (Condition.RANDOM, Condition.CANDIDATE),
+)
+
+
+def evaluation_conditions(evaluation: ConditionEvaluation) -> tuple[Condition, ...]:
+    """Conditions of an evaluation in display order (Baseline, Standard, Candidate[, Random])."""
+    present = {Condition(c) for c in evaluation.condition_order}
+    return (Condition.BASELINE, *(c for c in (Condition.STANDARD, Condition.CANDIDATE, Condition.RANDOM)
+                                  if c in present))
+
+
+def condition_pairs(evaluation: ConditionEvaluation) -> tuple[tuple[Condition, Condition], ...]:
+    return CONDITION_PAIRS + (RANDOM_CONDITION_PAIRS if evaluation.has_random else ())
+
 CONDITION_CSV_HEADER = [
     "participant_id", "evaluation_id", "task", "condition_order_group", "condition_order",
     "reference_condition", "compared_condition", "reference_session_id", "compared_session_id",
     "reference_condition_position", "compared_condition_position", "reference_seed", "compared_seed",
     "reference_crosshair_id", "compared_crosshair_id", "recommendation_id", "selected_candidate_id",
-    "protocol_version", "metric", "unit", "reference", "compared", "difference", "percent_difference",
+    "random_candidate_id", "protocol_version", "metric", "unit", "reference", "compared", "difference", "percent_difference",
     "direction", "desirable_direction", "summary",
 ]
 
@@ -249,7 +269,7 @@ class PairComparison:
 
 @dataclass
 class ConditionComparison:
-    """Baseline→Standard, Baseline→Candidate and Standard→Candidate for one task of one evaluation cycle."""
+    """Pairwise condition comparisons (see ``condition_pairs``) for one task of one evaluation cycle."""
 
     evaluation: ConditionEvaluation
     task: ExperimentType
@@ -271,7 +291,7 @@ class ConditionComparison:
                     ref.condition_position if ref else None, cmp_.condition_position if cmp_ else None,
                     ref.random_seed if ref else None, cmp_.random_seed if cmp_ else None,
                     ref.crosshair_id if ref else None, cmp_.crosshair_id if cmp_ else None,
-                    e.recommendation_id, e.selected_candidate_id,
+                    e.recommendation_id, e.selected_candidate_id, e.random_candidate_id,
                     cmp_.protocol_version if cmp_ else None,
                     m.name, m.definition.unit, m.baseline, m.candidate, m.difference, m.percent_difference,
                     m.direction_text(), m.desirable_direction,
@@ -281,7 +301,7 @@ class ConditionComparison:
 
 
 def compare_conditions(repo: Repository, evaluation_id: int, task: ExperimentType | str) -> ConditionComparison:
-    """Descriptive three-condition comparison (no inferential statistics)."""
+    """Descriptive comparison of all conditions of an evaluation (no inferential statistics)."""
     from app.experiment.evaluation import evaluation_sessions, snapshot_differences
 
     evaluation = repo.get_condition_evaluation(evaluation_id)
@@ -290,12 +310,13 @@ def compare_conditions(repo: Repository, evaluation_id: int, task: ExperimentTyp
     task = ExperimentType(task)
     sessions = evaluation_sessions(repo, evaluation)
     analyses: dict[Condition, SessionAnalysis | None] = {}
-    for condition in CONDITION_LABELS:
+    conditions = evaluation_conditions(evaluation)
+    for condition in conditions:
         session = sessions.get(str(condition), {}).get(str(task))
         analyses[condition] = analyze_session(repo, session.session_id) if session else None
 
     pairs = []
-    for reference, compared in CONDITION_PAIRS:
+    for reference, compared in condition_pairs(evaluation):
         ref, cmp_ = analyses[reference], analyses[compared]
         pairs.append(PairComparison(reference, compared, ref, cmp_, [
             MetricComparison(name, ref.metrics.get(name) if ref else None,
@@ -306,7 +327,7 @@ def compare_conditions(repo: Repository, evaluation_id: int, task: ExperimentTyp
     caveats = [
         "Descriptive comparison of single sessions. No statistical test was performed; differences may be "
         "within normal session-to-session variation.",
-        f"Baseline was always recorded first. Standard and Candidate were recorded afterwards in the assigned "
+        f"Baseline was always recorded first. The other conditions were recorded afterwards in the assigned "
         f"order {evaluation.condition_order_group} ({' then '.join(evaluation.condition_order)}), so practice, "
         "fatigue or familiarity can contribute to any difference (order effect).",
         "Standard repeats the baseline crosshair; a Baseline–Standard difference can arise without any "
@@ -316,7 +337,11 @@ def compare_conditions(repo: Repository, evaluation_id: int, task: ExperimentTyp
         "Practice and familiarization trials are excluded from all metrics.",
     ]
     present = {c: a for c, a in analyses.items() if a is not None}
-    for condition in CONDITION_LABELS:
+    if evaluation.has_random:
+        caveats.append("Random is one candidate drawn by chance from outside the recommended top candidates; "
+                       "a single participant's Random–Candidate difference says little about the score. "
+                       "Compare across participants.")
+    for condition in conditions:
         if condition not in present:
             caveats.append(f"No completed {condition} session for this task in this evaluation yet.")
     for condition, analysis in present.items():

@@ -42,12 +42,17 @@ from app.data.repository import Repository, RepositoryError
 from app.experiment.conditions import (
     CONDITION_ASSIGNMENT_METHOD,
     CONDITION_ORDER_GROUPS,
+    LEGACY_CONDITION_ASSIGNMENT_METHOD,
+    THREE_CONDITION_GROUPS,
     condition_order_for_sequence,
+    legacy_condition_order_for_sequence,
     seed_group_for,
 )
 from app.experiment.evaluation import (
     EvaluationError,
     condition_crosshair,
+    draw_random_candidate,
+    random_candidate_pool,
     crosshair_snapshot,
     current_standard_differences,
     evaluation_sessions,
@@ -119,7 +124,8 @@ def _baseline(context):
         assessment, session = _complete(repo, protocol, assessment, snapshot=snapshot)
         if session.assessment_stage == AssessmentStage.EXPERIMENTAL:
             baselines.append(session)
-    for record in (_candidate("A"), _candidate("B", color="#FF00FF", gap=4), _candidate("C", size=8)):
+    for record in (_candidate("A"), _candidate("B", color="#FF00FF", gap=4), _candidate("C", size=8),
+                   _candidate("D", thickness=3, gap=6), _candidate("E", color="#FFFF00", size=10)):
         repo.add_crosshair(record)
     result = score_candidates(repo, context.research, base, build_profile(repo, player.player_id))
     rec_id = store_recommendation(repo, result)
@@ -148,9 +154,12 @@ def _run_condition(context, protocol, evaluation):
 
 
 def _run_all(context, protocol, evaluation):
-    first = _run_condition(context, protocol, evaluation)
-    second = _run_condition(context, protocol, evaluation)
-    return second[0], first[1] + second[1]
+    sessions = []
+    for _ in evaluation.condition_order:
+        evaluation, part = _run_condition(context, protocol, evaluation)
+        sessions += part
+    assert evaluation.status == EvaluationStatus.COMPLETED
+    return evaluation, sessions
 
 
 def _evaluation_run(context, evaluation, assessment, stage):
@@ -221,35 +230,48 @@ def test_candidate_condition_sessions_use_selected_candidate(context) -> None:
 
 # --------------------------------------------------- 4-6 assignment/resume
 def test_condition_order_assignment_is_deterministic_and_crossed_with_task_order() -> None:
-    groups = [condition_order_for_sequence(i).group for i in range(1, 25)]
-    assert groups == [condition_order_for_sequence(i).group for i in range(1, 25)]
-    assert groups[:12] == ["CS", "SC", "CS", "SC", "CS", "SC", "SC", "CS", "SC", "CS", "SC", "CS"]
-    for start in (1, 13):
-        cells = Counter((assignment_for_sequence(i).group, condition_order_for_sequence(i).group)
-                        for i in range(start, start + 12))
-        assert len(cells) == 12 and set(cells.values()) == {1}  # every task order with CS and SC once
-    assert condition_order_for_sequence(1).order == CONDITION_ORDER_GROUPS["CS"]
+    groups = [condition_order_for_sequence(i).group for i in range(1, 37)]
+    assert groups == [condition_order_for_sequence(i).group for i in range(1, 37)]
+    assert groups[:8] == ["CSR", "CRS", "SCR", "SRC", "RCS", "RSC", "CRS", "SCR"]
+    for start in range(1, 37, 6):  # every block of six: each condition order and task order once
+        block = range(start, start + 6)
+        assert sorted(condition_order_for_sequence(i).group for i in block) == sorted(THREE_CONDITION_GROUPS)
+        assert len({assignment_for_sequence(i).group for i in block}) == 6
+    cells = Counter((assignment_for_sequence(i).group, groups[i - 1]) for i in range(1, 37))
+    assert len(cells) == 36 and set(cells.values()) == {1}  # every task order with every condition order
+    for position in range(3):  # each condition appears equally often in each position
+        assert Counter(order[position] for order in THREE_CONDITION_GROUPS.values()) == {
+            Condition.CANDIDATE: 2, Condition.STANDARD: 2, Condition.RANDOM: 2}
+    assert condition_order_for_sequence(1).order == CONDITION_ORDER_GROUPS["CSR"]
     assert condition_order_for_sequence(1).method == CONDITION_ASSIGNMENT_METHOD
     with pytest.raises(ValidationError):
         condition_order_for_sequence(0)
 
 
+def test_legacy_two_condition_assignment_is_unchanged() -> None:
+    groups = [legacy_condition_order_for_sequence(i).group for i in range(1, 13)]
+    assert groups == ["CS", "SC", "CS", "SC", "CS", "SC", "SC", "CS", "SC", "CS", "SC", "CS"]
+    assert legacy_condition_order_for_sequence(1).method == LEGACY_CONDITION_ASSIGNMENT_METHOD
+    assert CONDITION_ORDER_GROUPS["CS"] == (Condition.CANDIDATE, Condition.STANDARD)
+
+
 def test_condition_order_assignment_is_persisted_and_immutable(repo) -> None:
     first = repo.save_player(Player(player_id="P-COND-1"))
     second = repo.save_player(Player(player_id="P-COND-2"))
-    assert (first.condition_order_group, second.condition_order_group) == ("CS", "SC")
+    assert (first.condition_order_group, second.condition_order_group) == ("CSR", "CRS")
     again = repo.save_player(Player(player_id="P-COND-1", mouse_dpi=1600))
     assert (again.condition_order_group, again.condition_order, again.condition_assignment_method) == (
-        "CS", ("candidate", "standard"), CONDITION_ASSIGNMENT_METHOD)
+        "CSR", ("candidate", "standard", "random"), CONDITION_ASSIGNMENT_METHOD)
     row = repo.db.connection.execute(
         "SELECT condition_order_group, condition_order_json, condition_assignment_method "
         "FROM players WHERE player_id = 'P-COND-2'").fetchone()
-    assert (row[0], json.loads(row[1]), row[2]) == ("SC", ["standard", "candidate"], CONDITION_ASSIGNMENT_METHOD)
+    assert (row[0], json.loads(row[1]), row[2]) == (
+        "CRS", ["candidate", "random", "standard"], CONDITION_ASSIGNMENT_METHOD)
     with pytest.raises(sqlite3.IntegrityError):
-        repo.db.connection.execute("UPDATE players SET condition_order_group = 'SC' WHERE player_id = 'P-COND-1'")
+        repo.db.connection.execute("UPDATE players SET condition_order_group = 'CRS' WHERE player_id = 'P-COND-1'")
     with pytest.raises(RepositoryError):
-        repo.save_player(Player(player_id="P-COND-1", condition_order_group="SC",
-                                condition_order=("standard", "candidate")))
+        repo.save_player(Player(player_id="P-COND-1", condition_order_group="CRS",
+                                condition_order=("candidate", "random", "standard")))
 
 
 def test_resume_keeps_condition_order_and_assessment(context) -> None:
@@ -361,11 +383,13 @@ def test_each_condition_uses_a_different_seed() -> None:
     protocol = build_protocol(research)
     for task in ("flick", "tracking", "switching"):
         baseline_seed = research.task_parameters(task)["random_seed"]
-        seeds = {protocol.experimental_seed(c, task, baseline_seed) for c in ("baseline", "standard", "candidate")}
-        assert len(seeds) == 3
+        seeds = {protocol.experimental_seed(c, task, baseline_seed)
+                 for c in ("baseline", "standard", "candidate", "random")}
+        assert len(seeds) == 4
         assert protocol.experimental_seed("baseline", task, baseline_seed) == baseline_seed
     snapshot = protocol.stored_snapshot()["condition_design"]
-    assert set(snapshot["random_seed"]) == {"standard", "candidate"}
+    assert set(snapshot["random_seed"]) == {"standard", "candidate", "random"}
+    assert snapshot["random_candidate_seed_base"] == protocol.random_candidate_seed_base
     research.protocol["condition_random_seed"]["candidate"]["flick"] = \
         research.protocol["condition_random_seed"]["standard"]["flick"]
     with pytest.raises(ValidationError):
@@ -428,7 +452,10 @@ def test_three_condition_comparison_of_an_evaluation(context) -> None:
     assert [c.task for c in comparisons] == list(ExperimentType)
     comp = compare_conditions(context.repository, evaluation.evaluation_id, ExperimentType.FLICK)
     assert [(str(p.reference_condition), str(p.compared_condition)) for p in comp.pairs] == [
-        ("baseline", "standard"), ("baseline", "candidate"), ("standard", "candidate")]
+        ("baseline", "standard"), ("baseline", "candidate"), ("standard", "candidate"),
+        ("baseline", "random"), ("standard", "random"), ("random", "candidate")]
+    assert list(comp.analyses) == [Condition.BASELINE, Condition.STANDARD, Condition.CANDIDATE, Condition.RANDOM]
+    assert any("Compare across participants" in c for c in comp.caveats)
     assert comp.analyses[Condition.BASELINE].session.session_id == \
         evaluation.initial_baseline_sessions["flick"]
     assert all(a is not None for a in comp.analyses.values())
@@ -636,3 +663,159 @@ def test_migration_backs_up_and_preserves_data(tmp_path, monkeypatch) -> None:
     assert new.session_id == 3  # autoincrement sequence preserved
     assert path.exists()
     migrated.close()
+
+
+# ------------------------------------------------------- random candidate
+def test_random_candidate_is_drawn_outside_the_top_candidates(context) -> None:
+    protocol, evaluation, _ = _start(context)
+    repo = context.repository
+    rec = repo.get_recommendation(evaluation.recommendation_id)
+    top = {c["crosshair_id"] for c in rec["candidates"]}
+    ranking = rec["weights"]["ranking"]
+    assert len(ranking) == 5 and {r["crosshair_id"] for r in ranking} >= top
+    pool_ids = {c["crosshair_id"] for c in evaluation.random_candidate_pool}
+    assert pool_ids == {r["crosshair_id"] for r in ranking} - top
+    assert all(c["score"] is not None for c in evaluation.random_candidate_pool)  # kept for analysis
+    assert evaluation.random_candidate_id in pool_ids
+    assert evaluation.random_candidate_id not in top
+    player = repo.get_player(evaluation.player_id)
+    assert evaluation.random_candidate_seed == protocol.random_candidate_seed_base + player.task_order_sequence
+    # Deterministic: the same pool and seed always give the same crosshair.
+    assert draw_random_candidate(evaluation.random_candidate_pool, evaluation.random_candidate_seed) == \
+        evaluation.random_candidate_id
+    stored = repo.get_condition_evaluation(evaluation.evaluation_id)
+    assert (stored.random_candidate_id, stored.random_candidate_seed, stored.random_candidate_pool) == (
+        evaluation.random_candidate_id, evaluation.random_candidate_seed, evaluation.random_candidate_pool)
+    with pytest.raises(sqlite3.IntegrityError):
+        repo.db.connection.execute("UPDATE condition_evaluations SET random_candidate_id = ? WHERE evaluation_id = ?",
+                                   (evaluation.selected_candidate_id, evaluation.evaluation_id))
+
+
+def test_random_condition_sessions_use_random_candidate(context) -> None:
+    protocol, evaluation, _ = _start(context)
+    evaluation, sessions = _run_all(context, protocol, evaluation)
+    random_sessions = [s for s in sessions if s.condition == Condition.RANDOM]
+    assert len(random_sessions) == 6  # familiarization + experimental for three tasks
+    assert {s.crosshair_id for s in random_sessions} == {evaluation.random_candidate_id}
+    experimental = [s for s in random_sessions if s.assessment_stage == AssessmentStage.EXPERIMENTAL]
+    assert {s.seed_group for s in experimental} == {"random"}
+    assert {s.condition_position for s in random_sessions} == {evaluation.position_of(Condition.RANDOM)}
+    assert {s.random_seed for s in experimental} == {
+        protocol.experimental_seed("random", str(s.experiment_type), 0) for s in experimental}
+    assert condition_crosshair(context.repository, evaluation, Condition.RANDOM).crosshair_id == \
+        evaluation.random_candidate_id
+    found = evaluation_sessions(context.repository, evaluation)
+    assert set(found) == {"baseline", "standard", "candidate", "random"}
+    assert all(len(by_task) == 3 for by_task in found.values())
+
+
+def test_random_condition_needs_a_candidate_outside_the_top(context) -> None:
+    assert draw_random_candidate([{"crosshair_id": 7}], 1) == 7
+    with pytest.raises(EvaluationError):
+        draw_random_candidate([], 1)
+    protocol, rec_id, _ = _baseline(context)
+    repo = context.repository
+    rec = repo.get_recommendation(rec_id)
+    only_top = dict(rec, weights=dict(rec["weights"], ranking=[
+        {"crosshair_id": c["crosshair_id"], "rank": c["rank"], "score": c["score"]} for c in rec["candidates"]]))
+    standard = repo.get_crosshair(context.baseline_crosshair.crosshair_id)
+    assert random_candidate_pool(repo, only_top, standard) == []
+    # Runs stored before the full ranking was kept fall back to the current candidate pool (no scores).
+    legacy = dict(rec, weights={k: v for k, v in rec["weights"].items() if k != "ranking"})
+    pool = random_candidate_pool(repo, legacy, standard)
+    assert len(pool) == 2 and all(c["score"] is None for c in pool)
+
+
+def test_legacy_two_condition_participant_keeps_cs_order(context) -> None:
+    repo = context.repository
+    player = context.current_player
+    # Simulate a participant assigned before the Random condition existed.
+    with repo.db.transaction() as conn:
+        conn.execute("DROP TRIGGER players_condition_order_immutable")
+        conn.execute("UPDATE players SET condition_order_group = 'CS', condition_order_json = ?, "
+                     "condition_assignment_method = ? WHERE player_id = ?",
+                     (json.dumps(["candidate", "standard"]), LEGACY_CONDITION_ASSIGNMENT_METHOD, player.player_id))
+    context.current_player = repo.get_player(player.player_id)
+    assert context.current_player.condition_order_group == "CS"
+    protocol, evaluation, _ = _start(context)
+    assert evaluation.condition_order == ("candidate", "standard") and not evaluation.has_random
+    assert evaluation.random_candidate_id is None and evaluation.random_candidate_pool is None
+    evaluation, sessions = _run_all(context, protocol, evaluation)
+    assert {s.condition for s in sessions} == {Condition.CANDIDATE, Condition.STANDARD}
+    comp = compare_conditions(repo, evaluation.evaluation_id, ExperimentType.FLICK)
+    assert len(comp.pairs) == 3 and Condition.RANDOM not in comp.analyses
+
+
+def test_participant_text_counts_three_parts(context) -> None:
+    from app.ui.aim_selection_page import AimSelectionPage
+
+    context.research.protocol["debug_task_selection_enabled"] = False
+    _, evaluation, _ = _start(context)
+    page = AimSelectionPage(context)
+    page.on_page_shown()
+    text = page.assessment_status.text()
+    assert "part 1 of 3" in text
+    for hidden in ("random", "Random", "CSR"):
+        assert hidden not in text
+
+
+def test_schema6_evaluation_survives_migration_to_schema7(tmp_path, monkeypatch) -> None:
+    later = {v: sql for v, sql in database_module.MIGRATIONS.items() if v >= 7}
+    for version in later:
+        monkeypatch.delitem(database_module.MIGRATIONS, version)
+    path = tmp_path / "app.db"
+    old = Database(path).open()
+    assert old.schema_version() == "6"
+    conn = old.connection
+    conn.execute("INSERT INTO players(player_id, created_at, updated_at, condition_order_group, "
+                 "condition_order_json, condition_assignment_method) VALUES "
+                 "('P-OLD', '2026-01-01', '2026-01-01', 'SC', '[\"standard\", \"candidate\"]', 'm')")
+    conn.execute("""INSERT INTO crosshairs(name, role, color, size, thickness, gap, outline_enabled,
+                        outline_thickness, opacity, config_hash, created_at)
+                    VALUES ('X', 'candidate', '#FFFFFF', 6, 2, 3, 1, 1, 1, 'h1', '2026-01-01'),
+                           ('S', 'baseline', '#FFFFFF', 4, 2, 3, 1, 1, 1, 'h2', '2026-01-01')""")
+    conn.execute("""INSERT INTO recommendations(player_id, created_at, method, method_version, weights_json,
+                        profile_json, source_session_ids)
+                    VALUES ('P-OLD', '2026-01-01', 'm', 'v', '{}', '{}', '[]')""")
+    conn.execute("""INSERT INTO condition_evaluations(player_id, created_at, updated_at, recommendation_id,
+                        selected_candidate_id, standard_crosshair_id, standard_crosshair_snapshot_json,
+                        initial_baseline_sessions_json, condition_order_group, condition_order_json,
+                        condition_assignment_method, current_position, status)
+                    VALUES ('P-OLD', '2026-01-01', '2026-01-01', 1, 1, 2, '{}',
+                            '{"flick": 1, "tracking": 2, "switching": 3}', 'SC',
+                            '["standard", "candidate"]', 'm', 2, 'completed')""")
+    conn.commit()
+    old.close()
+    for version, sql in later.items():
+        monkeypatch.setitem(database_module.MIGRATIONS, version, sql)
+    migrated = Database(path).open()
+    assert migrated.schema_version() == "7"
+    assert list((tmp_path / "backups").glob("app_schema6_*.db"))
+    repo = Repository(migrated)
+    evaluation = repo.get_condition_evaluation(1)
+    assert (evaluation.condition_order_group, evaluation.condition_order, evaluation.random_candidate_id) == (
+        "SC", ("standard", "candidate"), None)
+    assert repo.get_player("P-OLD").condition_order_group == "SC"
+    with pytest.raises(sqlite3.IntegrityError):  # a three-letter order must have its random candidate
+        migrated.connection.execute("""INSERT INTO condition_evaluations(player_id, created_at, updated_at,
+                recommendation_id, selected_candidate_id, standard_crosshair_id, standard_crosshair_snapshot_json,
+                initial_baseline_sessions_json, condition_order_group, condition_order_json,
+                condition_assignment_method, current_position, status)
+            VALUES ('P-OLD', 'x', 'x', 1, 1, 2, '{}', '{}', 'CSR', '[]', 'm', 1, 'in_progress')""")
+    migrated.close()
+
+
+def test_comparison_page_shows_random_columns(context) -> None:
+    from app.ui.comparison_page import ComparisonPage
+
+    protocol, evaluation, _ = _start(context)
+    _run_all(context, protocol, evaluation)
+    page = ComparisonPage(context)
+    page.on_page_shown()
+    page.show_section(f"evaluation:{evaluation.evaluation_id}")
+    table = page.evaluation_table
+    headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+    assert headers[:5] == ["Metric", "Baseline", "Standard", "Candidate", "Random"]
+    assert "Random → Candidate" in headers and len(headers) == 5 + 6
+    assert table.rowCount() > 0 and all(table.item(0, c) is not None for c in range(table.columnCount()))
+    assert f"random candidate #{evaluation.random_candidate_id}" in page.evaluation_status.text()

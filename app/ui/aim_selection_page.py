@@ -362,16 +362,17 @@ class AimSelectionPage(BasePage):
             return False
 
     def rest_remaining_seconds(self, evaluation: ConditionEvaluation) -> float:
-        """Configured rest (``condition_rest_seconds``) still to wait before the second condition."""
+        """Configured rest (``condition_rest_seconds``) still to wait before the next condition."""
         try:
             rest = build_protocol(self.context.research).condition_rest_seconds
         except ValidationError:
             rest = 0.0
         repo = self.context.repository
-        if rest <= 0 or evaluation.current_position != 2 \
-                or repo.get_evaluation_task_assessment(evaluation.evaluation_id, 2) is not None:
+        position = evaluation.current_position
+        if rest <= 0 or position < 2 \
+                or repo.get_evaluation_task_assessment(evaluation.evaluation_id, position) is not None:
             return 0.0
-        first = repo.get_evaluation_task_assessment(evaluation.evaluation_id, 1)
+        first = repo.get_evaluation_task_assessment(evaluation.evaluation_id, position - 1)
         ended = [s.ended_at for s in repo.list_task_assessment_sessions(first.assessment_id) if s.ended_at] \
             if first is not None else []
         if not ended:
@@ -382,7 +383,8 @@ class AimSelectionPage(BasePage):
     def _refresh_evaluation(self, evaluation: ConditionEvaluation, assessment: TaskAssessment | None) -> None:
         """Neutral participant text: no condition names, order group or results before the next part."""
         self.crosshair_combo.setEnabled(False)
-        part = tr("Crosshair evaluation — part {position} of 2", position=evaluation.current_position)
+        part = tr("Crosshair evaluation — part {position} of {total}", position=evaluation.current_position,
+                  total=evaluation.condition_count)
         lines: list[str]
         if assessment is not None and assessment.status == AssessmentStatus.IN_PROGRESS \
                 and assessment.evaluation_id == evaluation.evaluation_id:
@@ -596,8 +598,9 @@ class AimSelectionPage(BasePage):
                     self.navigate_requested.emit(f"{PageId.COMPARISON}:evaluation:{evaluation.evaluation_id}")
                     return
                 if self.active_assessment.status == AssessmentStatus.COMPLETED:
-                    self.banner.show_message("Part {position} of 2 complete. Next assessment: Crosshair evaluation",
-                                             Banner.Kind.INFO, position=evaluation.current_position - 1)
+                    self.banner.show_message(
+                        "Part {position} of {total} complete. Next assessment: Crosshair evaluation",
+                        Banner.Kind.INFO, position=evaluation.current_position - 1, total=evaluation.condition_count)
                 else:
                     template = ("Next familiarization: {task}"
                                 if self.active_assessment.stage == AssessmentStage.FAMILIARIZATION
