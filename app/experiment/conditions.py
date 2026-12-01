@@ -1,24 +1,33 @@
-"""Post-baseline condition order (Candidate / Standard) and its deterministic assignment.
+"""Post-baseline condition order and its deterministic assignment.
 
-Design
+Design (current, ``three_condition``)
     Initial BASELINE (standard crosshair) -> recommendation from that baseline only
-    -> two post-baseline conditions tested by the same participant:
-       group CS: Candidate -> Standard
-       group SC: Standard  -> Candidate
+    -> three post-baseline conditions tested by the same participant, in one of
+       the six orders of C (Candidate: the selected recommended candidate),
+       S (Standard: the baseline crosshair again) and R (Random: a candidate
+       drawn at random from the candidates outside the recommended top N).
 
-Assignment (``participant_sequence_alternating_crossed_6x2``)
+    Comparing Candidate with Random tests whether the recommendation score picks
+    better crosshairs than chance; Standard separates practice from crosshair effects.
+
+Assignment (``participant_sequence_latin_6x6``)
     Uses the participant's immutable creation sequence, which already drives
     the task-order rotation (``app.experiment.task_order``)::
 
-        index = ((sequence - 1) + (sequence - 1) // 6) % 2   -> CS if 0 else SC
+        index = ((sequence - 1) + (sequence - 1) // 6) % 6   -> THREE_CONDITION_GROUPS[index]
 
-    Consecutive participants alternate CS / SC, and the alternation flips after
-    every six participants, so each block of 12 participants contains every
-    task order (FTS ... STF) exactly once with CS and once with SC. Task order
-    and condition order therefore stay separate and are not confounded.
+    Every block of six consecutive participants contains each condition order
+    once and each task order once; the pairing shifts by one every block, so 36
+    participants contain every (task order, condition order) pair exactly once.
+    Task order and condition order are therefore not confounded.
 
-    The group is stored on the participant and never recomputed. This is an
-    implementation/allocation method (PLACEHOLDER), not a claim that the
+Legacy design (``two_condition``)
+    Participants assigned before the Random condition existed keep their stored
+    CS / SC order (``participant_sequence_alternating_crossed_6x2``); their
+    evaluations run Candidate and Standard only. Stored assignments are never
+    recomputed.
+
+    Both are implementation/allocation methods (PLACEHOLDER), not claims that the
     method is scientifically superior; the final allocation is a research decision.
 """
 
@@ -31,21 +40,33 @@ from app.data.models import Condition, ExperimentType
 from app.utils.validators import ValidationError
 
 CONDITION_ORDER_METHOD = "counterbalanced"
-CONDITION_ASSIGNMENT_METHOD = "participant_sequence_alternating_crossed_6x2"
+LEGACY_CONDITION_ASSIGNMENT_METHOD = "participant_sequence_alternating_crossed_6x2"
+CONDITION_ASSIGNMENT_METHOD = "participant_sequence_latin_6x6"
 
-CONDITION_ORDER_GROUPS: dict[str, tuple[Condition, Condition]] = {
+_LETTERS = {"C": Condition.CANDIDATE, "S": Condition.STANDARD, "R": Condition.RANDOM}
+
+LEGACY_CONDITION_ORDER_GROUPS: dict[str, tuple[Condition, ...]] = {
     "CS": (Condition.CANDIDATE, Condition.STANDARD),
     "SC": (Condition.STANDARD, Condition.CANDIDATE),
 }
+# Rotation order used by the 6x6 assignment (do not reorder: stored groups depend on it).
+THREE_CONDITION_GROUPS: dict[str, tuple[Condition, ...]] = {
+    code: tuple(_LETTERS[letter] for letter in code)
+    for code in ("CSR", "CRS", "SCR", "SRC", "RCS", "RSC")
+}
+# Every group that may be stored (new participants only receive THREE_CONDITION_GROUPS).
+CONDITION_ORDER_GROUPS: dict[str, tuple[Condition, ...]] = {
+    **LEGACY_CONDITION_ORDER_GROUPS, **THREE_CONDITION_GROUPS,
+}
 
 # seed_group stored with every session: which seed family produced its target plan.
-SEED_GROUPS = ("baseline", "standard", "candidate", "practice", "familiarization")
+SEED_GROUPS = ("baseline", "standard", "candidate", "random", "practice", "familiarization")
 
 
 @dataclass(frozen=True)
 class ConditionOrderAssignment:
     group: str
-    order: tuple[Condition, Condition]
+    order: tuple[Condition, ...]
     method: str = CONDITION_ASSIGNMENT_METHOD
 
     @property
@@ -57,18 +78,29 @@ class ConditionOrderAssignment:
 
 
 def condition_order_for_sequence(sequence: int) -> ConditionOrderAssignment:
-    """Deterministic CS/SC group for a 1-based participant sequence."""
+    """Deterministic three-condition group for a 1-based participant sequence (new participants)."""
+    if sequence < 1:
+        raise ValidationError("condition-order participant sequence must be >= 1")
+    index = ((sequence - 1) + (sequence - 1) // 6) % 6
+    group = tuple(THREE_CONDITION_GROUPS)[index]
+    return ConditionOrderAssignment(group, THREE_CONDITION_GROUPS[group])
+
+
+def legacy_condition_order_for_sequence(sequence: int) -> ConditionOrderAssignment:
+    """CS/SC group of the earlier two-condition design (kept for reference and tests)."""
     if sequence < 1:
         raise ValidationError("condition-order participant sequence must be >= 1")
     index = ((sequence - 1) + (sequence - 1) // 6) % 2
     group = ("CS", "SC")[index]
-    return ConditionOrderAssignment(group, CONDITION_ORDER_GROUPS[group])
+    return ConditionOrderAssignment(group, LEGACY_CONDITION_ORDER_GROUPS[group],
+                                    LEGACY_CONDITION_ASSIGNMENT_METHOD)
 
 
 def parse_condition_order(values: Iterable[Condition | str]) -> tuple[Condition, ...]:
     order = tuple(Condition(value) for value in values)
-    if len(order) != 2 or set(order) != {Condition.CANDIDATE, Condition.STANDARD}:
-        raise ValidationError("condition order must contain Candidate and Standard exactly once")
+    if order not in CONDITION_ORDER_GROUPS.values():
+        raise ValidationError("condition order must be Candidate and Standard (optionally with Random), "
+                              "each exactly once")
     return order
 
 

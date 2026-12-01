@@ -28,14 +28,17 @@ class Condition(StrEnum):
     STANDARD   repeated control measurement with the same standard crosshair after the
                recommendation; it is NOT a new baseline
     CANDIDATE  measurement with the selected recommended candidate crosshair
+    RANDOM     measurement with a candidate drawn at random from outside the recommended
+               top N (control for the recommendation score)
     """
 
     BASELINE = "baseline"
     CANDIDATE = "candidate"
     STANDARD = "standard"
+    RANDOM = "random"
 
 
-POST_BASELINE_CONDITIONS = (Condition.CANDIDATE, Condition.STANDARD)
+POST_BASELINE_CONDITIONS = (Condition.CANDIDATE, Condition.STANDARD, Condition.RANDOM)
 
 
 class SessionStatus(StrEnum):
@@ -300,8 +303,8 @@ class Session:
         if self.task_position is not None and not 1 <= self.task_position <= 3:
             raise ValidationError("task_position must be between 1 and 3")
         if self.condition_position is not None:
-            if not 1 <= self.condition_position <= 2:
-                raise ValidationError("condition_position must be 1 or 2")
+            if not 1 <= self.condition_position <= 3:
+                raise ValidationError("condition_position must be between 1 and 3")
             if condition == Condition.BASELINE:
                 raise ValidationError("a baseline session has no post-baseline condition position")
         if self.condition_order_group is not None or self.condition_order is not None:
@@ -310,7 +313,7 @@ class Session:
             if self.condition_position is not None and order[self.condition_position - 1] != condition:
                 raise ValidationError("condition_position does not match condition in condition_order")
         if self.evaluation_id is not None and condition == Condition.BASELINE:
-            raise ValidationError("an evaluation session must be a standard or candidate condition")
+            raise ValidationError("an evaluation session must be a post-baseline condition")
         if self.seed_group is not None:
             from app.experiment.conditions import SEED_GROUPS
             if self.seed_group not in SEED_GROUPS:
@@ -373,18 +376,20 @@ class TaskAssessment:
         if (self.evaluation_id is None) != (self.condition_position is None):
             raise ValidationError("evaluation_id and condition_position must be stored together")
         if self.evaluation_id is not None and Condition(self.condition) == Condition.BASELINE:
-            raise ValidationError("an evaluation assessment must be a standard or candidate condition")
+            raise ValidationError("an evaluation assessment must be a post-baseline condition")
         if stage == AssessmentStage.FAMILIARIZATION and self.evaluation_id is None:
             raise ValidationError("familiarization is only used in post-baseline condition assessments")
 
 
 @dataclass
 class ConditionEvaluation:
-    """One post-baseline evaluation cycle: Candidate and Standard in a fixed, counterbalanced order.
+    """One post-baseline evaluation cycle: its conditions in a fixed, counterbalanced order.
 
-    Everything that defines the cycle (recommendation run, selected candidate,
-    initial baseline sessions, standard crosshair snapshot and condition order)
-    is fixed when the cycle starts and is immutable in the database.
+    Candidate and Standard always; Random too for participants assigned a
+    three-condition order. Everything that defines the cycle (recommendation run,
+    selected candidate, random candidate and its draw, initial baseline sessions,
+    standard crosshair snapshot and condition order) is fixed when the cycle
+    starts and is immutable in the database.
     """
 
     player_id: str
@@ -396,6 +401,9 @@ class ConditionEvaluation:
     condition_order_group: str
     condition_order: tuple[str, ...]
     condition_assignment_method: str
+    random_candidate_id: int | None = None
+    random_candidate_seed: int | None = None
+    random_candidate_pool: list[dict[str, Any]] | None = None
     current_position: int = 1
     status: EvaluationStatus = EvaluationStatus.IN_PROGRESS
     protocol_version: str | None = None
@@ -411,13 +419,31 @@ class ConditionEvaluation:
     def position_of(self, condition: Condition | str) -> int:
         return self.condition_order.index(str(Condition(condition))) + 1
 
+    @property
+    def condition_count(self) -> int:
+        return len(self.condition_order)
+
+    @property
+    def has_random(self) -> bool:
+        return str(Condition.RANDOM) in self.condition_order
+
     def validate(self) -> None:
         validate_player_id(self.player_id)
         EvaluationStatus(self.status)
-        if not 1 <= self.current_position <= 2:
-            raise ValidationError("current_position must be 1 or 2")
         from app.experiment.conditions import validate_condition_order
-        validate_condition_order(self.condition_order_group, self.condition_order)
+        order = validate_condition_order(self.condition_order_group, self.condition_order)
+        if not 1 <= self.current_position <= len(order):
+            raise ValidationError(f"current_position must be between 1 and {len(order)}")
+        if Condition.RANDOM in order:
+            if self.random_candidate_id is None or self.random_candidate_seed is None                     or not self.random_candidate_pool:
+                raise ValidationError("a three-condition evaluation needs its random candidate, seed and pool")
+            if self.random_candidate_id not in {int(c["crosshair_id"]) for c in self.random_candidate_pool}:
+                raise ValidationError("the random candidate must come from the stored random pool")
+            if self.random_candidate_id == self.selected_candidate_id:
+                raise ValidationError("the random candidate must differ from the selected candidate")
+        elif any(v is not None for v in (self.random_candidate_id, self.random_candidate_seed,
+                                         self.random_candidate_pool)):
+            raise ValidationError("a two-condition evaluation has no random candidate")
         if set(self.initial_baseline_sessions) != {str(t) for t in ExperimentType}:
             raise ValidationError("an evaluation needs one initial baseline session per task")
 

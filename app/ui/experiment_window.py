@@ -718,7 +718,8 @@ class ExperimentWindow(QWidget):
             block = [tr("Experimental Assessment: {count} trials", count=self.config.trial_count)]
         lines = [tr(self.title), "", *(tr(line) for line in self.intro_lines()), "", *block, tr("Esc aborts")]
         if self.run.evaluation_id is not None:
-            lines += ["", tr("Crosshair evaluation — part {position} of 2", position=self.run.condition_position)]
+            lines += ["", tr("Crosshair evaluation — part {position} of {total}", position=self.run.condition_position,
+                             total=len(self.run.condition_order or ()) or 2)]
             if self.run.show_condition_details:
                 lines += [tr("Researcher view: condition {condition}, order {group}, crosshair {name}",
                              condition=str(self.run.condition), group=self.run.condition_order_group,

@@ -309,13 +309,235 @@ MIGRATIONS: dict[int, str] = {
         WHERE p.name NOT IN (SELECT name FROM sqlite_sequence);
     DROP TABLE _phase5_sequence;
     """,
+    # Random-candidate condition (three-condition design). Allowing condition
+    # 'random', the three-letter condition-order groups and condition position 3
+    # needs new CHECK constraints, so `players`, `condition_evaluations`,
+    # `task_assessments` and `sessions` are rebuilt (copy -> drop -> rename, as in
+    # schema 6). Every existing row is copied unchanged; existing CS / SC
+    # assignments stay as they are. Raw trial, sample and event tables are not touched.
+    7: """
+    CREATE TEMP TABLE _random_sequence AS
+        SELECT name, seq FROM sqlite_sequence
+        WHERE name IN ('sessions', 'task_assessments', 'condition_evaluations');
+
+    CREATE TABLE new_players (
+        player_id              TEXT PRIMARY KEY,
+        created_at             TEXT NOT NULL,
+        updated_at             TEXT NOT NULL,
+        fps_experience         TEXT,
+        aim_training_frequency TEXT,
+        mouse_dpi              INTEGER CHECK (mouse_dpi IS NULL OR mouse_dpi > 0),
+        sensitivity            REAL    CHECK (sensitivity IS NULL OR sensitivity > 0),
+        edpi                   REAL    CHECK (edpi IS NULL OR edpi > 0),
+        display_width          INTEGER CHECK (display_width IS NULL OR display_width > 0),
+        display_height         INTEGER CHECK (display_height IS NULL OR display_height > 0),
+        notes                  TEXT,
+        task_order_sequence    INTEGER,
+        task_order_group       TEXT CHECK (task_order_group IS NULL OR task_order_group IN
+                                   ('FTS','FST','TFS','TSF','SFT','STF')),
+        task_order_json        TEXT,
+        condition_order_group  TEXT CHECK (condition_order_group IS NULL OR condition_order_group IN
+                                   ('CS','SC','CSR','CRS','SCR','SRC','RCS','RSC')),
+        condition_order_json   TEXT,
+        condition_assignment_method TEXT
+    );
+    INSERT INTO new_players SELECT
+        player_id, created_at, updated_at, fps_experience, aim_training_frequency, mouse_dpi, sensitivity,
+        edpi, display_width, display_height, notes, task_order_sequence, task_order_group, task_order_json,
+        condition_order_group, condition_order_json, condition_assignment_method
+    FROM players;
+    DROP TABLE players;
+    ALTER TABLE new_players RENAME TO players;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_players_task_order_sequence ON players(task_order_sequence);
+    CREATE INDEX IF NOT EXISTS idx_players_task_order_group ON players(task_order_group);
+    CREATE TRIGGER IF NOT EXISTS players_task_order_immutable
+        BEFORE UPDATE OF task_order_sequence, task_order_group, task_order_json ON players
+        WHEN OLD.task_order_group IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'participant task-order assignment is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS players_condition_order_immutable
+        BEFORE UPDATE OF condition_order_group, condition_order_json, condition_assignment_method ON players
+        WHEN OLD.condition_order_group IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'participant condition-order assignment is immutable'); END;
+
+    CREATE TABLE new_condition_evaluations (
+        evaluation_id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+        player_id                        TEXT NOT NULL REFERENCES players(player_id) ON DELETE RESTRICT,
+        created_at                       TEXT NOT NULL,
+        updated_at                       TEXT NOT NULL,
+        recommendation_id                INTEGER NOT NULL UNIQUE
+                                         REFERENCES recommendations(recommendation_id) ON DELETE RESTRICT,
+        selected_candidate_id            INTEGER NOT NULL REFERENCES crosshairs(crosshair_id) ON DELETE RESTRICT,
+        standard_crosshair_id            INTEGER NOT NULL REFERENCES crosshairs(crosshair_id) ON DELETE RESTRICT,
+        standard_crosshair_snapshot_json TEXT NOT NULL,
+        initial_baseline_sessions_json   TEXT NOT NULL,
+        condition_order_group            TEXT NOT NULL CHECK (condition_order_group IN
+                                             ('CS','SC','CSR','CRS','SCR','SRC','RCS','RSC')),
+        condition_order_json             TEXT NOT NULL,
+        condition_assignment_method      TEXT NOT NULL,
+        current_position                 INTEGER NOT NULL CHECK (current_position BETWEEN 1 AND 3),
+        status                           TEXT NOT NULL CHECK (status IN ('in_progress','completed')),
+        protocol_version                 TEXT,
+        protocol_snapshot_json           TEXT,
+        random_candidate_id              INTEGER REFERENCES crosshairs(crosshair_id) ON DELETE RESTRICT,
+        random_candidate_seed            INTEGER,
+        random_candidate_pool_json       TEXT,
+        CHECK ((length(condition_order_group) = 3) = (random_candidate_id IS NOT NULL)),
+        CHECK (random_candidate_id IS NULL OR random_candidate_id <> selected_candidate_id)
+    );
+    INSERT INTO new_condition_evaluations (
+        evaluation_id, player_id, created_at, updated_at, recommendation_id, selected_candidate_id,
+        standard_crosshair_id, standard_crosshair_snapshot_json, initial_baseline_sessions_json,
+        condition_order_group, condition_order_json, condition_assignment_method, current_position,
+        status, protocol_version, protocol_snapshot_json)
+    SELECT evaluation_id, player_id, created_at, updated_at, recommendation_id, selected_candidate_id,
+        standard_crosshair_id, standard_crosshair_snapshot_json, initial_baseline_sessions_json,
+        condition_order_group, condition_order_json, condition_assignment_method, current_position,
+        status, protocol_version, protocol_snapshot_json
+    FROM condition_evaluations;
+    DROP TABLE condition_evaluations;
+    ALTER TABLE new_condition_evaluations RENAME TO condition_evaluations;
+    CREATE INDEX IF NOT EXISTS idx_condition_evaluations_player ON condition_evaluations(player_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_condition_evaluation
+        ON condition_evaluations(player_id) WHERE status = 'in_progress';
+    CREATE TRIGGER IF NOT EXISTS condition_evaluation_assignment_immutable
+        BEFORE UPDATE OF player_id, recommendation_id, selected_candidate_id, standard_crosshair_id,
+                         standard_crosshair_snapshot_json, initial_baseline_sessions_json,
+                         condition_order_group, condition_order_json, condition_assignment_method,
+                         protocol_version, protocol_snapshot_json,
+                         random_candidate_id, random_candidate_seed, random_candidate_pool_json
+        ON condition_evaluations
+        BEGIN SELECT RAISE(ABORT, 'condition-evaluation assignment is immutable'); END;
+
+    CREATE TABLE new_task_assessments (
+        assessment_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        player_id              TEXT NOT NULL REFERENCES players(player_id) ON DELETE RESTRICT,
+        started_at             TEXT NOT NULL,
+        updated_at             TEXT NOT NULL,
+        condition              TEXT NOT NULL,
+        crosshair_id           INTEGER NOT NULL REFERENCES crosshairs(crosshair_id) ON DELETE RESTRICT,
+        recommendation_id      INTEGER REFERENCES recommendations(recommendation_id) ON DELETE RESTRICT,
+        task_order_group       TEXT NOT NULL
+                               CHECK (task_order_group IN ('FTS','FST','TFS','TSF','SFT','STF')),
+        task_order_json        TEXT NOT NULL,
+        practice_order_json    TEXT NOT NULL,
+        stage                  TEXT NOT NULL CHECK (stage IN ('practice','familiarization','experimental')),
+        current_position       INTEGER NOT NULL CHECK (current_position BETWEEN 1 AND 3),
+        current_task           TEXT CHECK (current_task IS NULL OR current_task IN ('flick','tracking','switching')),
+        completed_tasks_json   TEXT NOT NULL,
+        status                 TEXT NOT NULL CHECK (status IN ('in_progress','completed')),
+        protocol_version       TEXT,
+        protocol_snapshot_json TEXT,
+        evaluation_id          INTEGER REFERENCES condition_evaluations(evaluation_id) ON DELETE RESTRICT,
+        condition_position     INTEGER CHECK (condition_position IS NULL OR condition_position BETWEEN 1 AND 3)
+    );
+    INSERT INTO new_task_assessments SELECT
+        assessment_id, player_id, started_at, updated_at, condition, crosshair_id, recommendation_id,
+        task_order_group, task_order_json, practice_order_json, stage, current_position, current_task,
+        completed_tasks_json, status, protocol_version, protocol_snapshot_json, evaluation_id, condition_position
+    FROM task_assessments;
+    DROP TABLE task_assessments;
+    ALTER TABLE new_task_assessments RENAME TO task_assessments;
+    CREATE INDEX IF NOT EXISTS idx_task_assessments_player ON task_assessments(player_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_task_assessment
+        ON task_assessments(player_id) WHERE status = 'in_progress';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_evaluation_condition_assessment
+        ON task_assessments(evaluation_id, condition_position) WHERE evaluation_id IS NOT NULL;
+    CREATE TRIGGER IF NOT EXISTS task_assessment_assignment_immutable
+        BEFORE UPDATE OF player_id, condition, crosshair_id, recommendation_id,
+                         task_order_group, task_order_json, practice_order_json,
+                         protocol_version, protocol_snapshot_json, evaluation_id, condition_position
+        ON task_assessments
+        BEGIN SELECT RAISE(ABORT, 'task-assessment assignment is immutable'); END;
+
+    CREATE TABLE new_sessions (
+        session_id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        player_id                   TEXT    NOT NULL REFERENCES players(player_id) ON DELETE RESTRICT,
+        started_at                  TEXT    NOT NULL,
+        ended_at                    TEXT,
+        experiment_type             TEXT    NOT NULL CHECK (experiment_type IN ('flick', 'tracking', 'switching')),
+        condition                   TEXT    NOT NULL
+                                            CHECK (condition IN ('baseline', 'standard', 'candidate', 'random')),
+        session_number              INTEGER NOT NULL CHECK (session_number >= 1),
+        status                      TEXT    NOT NULL DEFAULT 'in_progress'
+                                            CHECK (status IN ('in_progress', 'completed', 'aborted')),
+        crosshair_id                INTEGER NOT NULL REFERENCES crosshairs(crosshair_id) ON DELETE RESTRICT,
+        environment_id              INTEGER REFERENCES environments(environment_id) ON DELETE RESTRICT,
+        random_seed                 INTEGER,
+        task_config_json            TEXT,
+        parent_session_id           INTEGER REFERENCES sessions(session_id) ON DELETE RESTRICT,
+        recommendation_id           INTEGER REFERENCES recommendations(recommendation_id) ON DELETE RESTRICT,
+        app_version                 TEXT,
+        notes                       TEXT,
+        protocol_version            TEXT,
+        protocol_snapshot_json      TEXT,
+        crosshair_snapshot_json     TEXT,
+        assessment_id               INTEGER REFERENCES task_assessments(assessment_id) ON DELETE RESTRICT,
+        assessment_stage            TEXT CHECK (assessment_stage IS NULL OR assessment_stage IN
+                                        ('practice','familiarization','experimental','combined')),
+        task_order_mode             TEXT CHECK (task_order_mode IS NULL OR task_order_mode IN
+                                        ('counterbalanced','debug_fixed','individual')),
+        task_order_group            TEXT CHECK (task_order_group IS NULL OR task_order_group IN
+                                        ('FTS','FST','TFS','TSF','SFT','STF','DEBUG')),
+        task_order_json             TEXT,
+        task_position               INTEGER CHECK (task_position IS NULL OR task_position BETWEEN 1 AND 3),
+        evaluation_id               INTEGER REFERENCES condition_evaluations(evaluation_id) ON DELETE RESTRICT,
+        condition_order_group       TEXT CHECK (condition_order_group IS NULL OR condition_order_group IN
+                                        ('CS','SC','CSR','CRS','SCR','SRC','RCS','RSC')),
+        condition_order_json        TEXT,
+        condition_position          INTEGER CHECK (condition_position IS NULL OR condition_position BETWEEN 1 AND 3),
+        initial_baseline_session_id INTEGER REFERENCES sessions(session_id) ON DELETE RESTRICT,
+        selected_candidate_id       INTEGER REFERENCES crosshairs(crosshair_id) ON DELETE RESTRICT,
+        seed_group                  TEXT CHECK (seed_group IS NULL OR seed_group IN
+                                        ('baseline','standard','candidate','random','practice','familiarization'))
+    );
+    INSERT INTO new_sessions SELECT
+        session_id, player_id, started_at, ended_at, experiment_type, condition, session_number, status,
+        crosshair_id, environment_id, random_seed, task_config_json, parent_session_id, recommendation_id,
+        app_version, notes, protocol_version, protocol_snapshot_json, crosshair_snapshot_json,
+        assessment_id, assessment_stage, task_order_mode, task_order_group, task_order_json, task_position,
+        evaluation_id, condition_order_group, condition_order_json, condition_position,
+        initial_baseline_session_id, selected_candidate_id, seed_group
+    FROM sessions;
+    DROP TABLE sessions;
+    ALTER TABLE new_sessions RENAME TO sessions;
+    CREATE INDEX IF NOT EXISTS idx_sessions_player    ON sessions(player_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_type      ON sessions(experiment_type, condition);
+    CREATE INDEX IF NOT EXISTS idx_sessions_crosshair ON sessions(crosshair_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_protocol  ON sessions(protocol_version);
+    CREATE INDEX IF NOT EXISTS idx_sessions_assessment ON sessions(assessment_id, task_position);
+    CREATE INDEX IF NOT EXISTS idx_sessions_task_order ON sessions(task_order_group, task_position);
+    CREATE INDEX IF NOT EXISTS idx_sessions_evaluation ON sessions(evaluation_id, condition_position);
+    CREATE TRIGGER IF NOT EXISTS sessions_snapshot_immutable
+        BEFORE UPDATE OF protocol_version, protocol_snapshot_json, crosshair_snapshot_json ON sessions
+        WHEN OLD.protocol_version IS NOT NULL OR OLD.protocol_snapshot_json IS NOT NULL
+             OR OLD.crosshair_snapshot_json IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'session protocol/crosshair snapshots are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS sessions_task_order_immutable
+        BEFORE UPDATE OF assessment_id, assessment_stage, task_order_mode,
+                         task_order_group, task_order_json, task_position ON sessions
+        WHEN OLD.task_order_group IS NOT NULL OR OLD.assessment_id IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'session task-order metadata is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS sessions_condition_metadata_immutable
+        BEFORE UPDATE OF condition, evaluation_id, condition_order_group, condition_order_json,
+                         condition_position, initial_baseline_session_id, selected_candidate_id,
+                         seed_group, random_seed ON sessions
+        BEGIN SELECT RAISE(ABORT, 'session condition metadata is immutable'); END;
+
+    UPDATE sqlite_sequence
+       SET seq = MAX(seq, (SELECT r.seq FROM _random_sequence r WHERE r.name = sqlite_sequence.name))
+     WHERE name IN (SELECT name FROM _random_sequence);
+    INSERT INTO sqlite_sequence(name, seq)
+        SELECT r.name, r.seq FROM _random_sequence r
+        WHERE r.name NOT IN (SELECT name FROM sqlite_sequence);
+    DROP TABLE _random_sequence;
+    """,
 }
 
 # Tables whose row counts must be unchanged by a migration (verified before commit).
 PRESERVED_TABLES = (
     "players", "sessions", "trials", "trial_samples", "trial_events", "crosshairs",
     "crosshair_sources", "environments", "aim_results", "recommendations",
-    "recommendation_candidates", "task_assessments",
+    "recommendation_candidates", "task_assessments", "condition_evaluations",
 )
 SCHEMA_VERSION = str(max(MIGRATIONS, default=1))
 

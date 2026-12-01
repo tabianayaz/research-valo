@@ -41,12 +41,15 @@
     "_debug_comment": "Non-experimental developer mode. This order never replaces a participant's stored counterbalanced assignment.",
     "_condition_comment": "Post-baseline condition design (app/experiment/conditions.py): Initial BASELINE -> recommendation from the baseline only -> Candidate and Standard in a counterbalanced order (CS / SC). PLACEHOLDER: the allocation method, seeds, familiarization trial counts and rest interval are PILOT_PLACEHOLDER values chosen only so the software can be tested. They are not research decisions.",
     "condition_order_method": "counterbalanced",
-    "condition_assignment_method": "participant_sequence_alternating_crossed_6x2",
-    "available_condition_orders": ["CS", "SC"],
+    "condition_assignment_method": "participant_sequence_latin_6x6",
+    "available_condition_orders": ["CSR", "CRS", "SCR", "SRC", "RCS", "RSC"],
     "condition_random_seed": {
       "standard": {"flick": 40261003, "tracking": 40261004, "switching": 40261005},
-      "candidate": {"flick": 50261003, "tracking": 50261004, "switching": 50261005}
+      "candidate": {"flick": 50261003, "tracking": 50261004, "switching": 50261005},
+      "random": {"flick": 70261003, "tracking": 70261004, "switching": 70261005}
     },
+    "random_candidate_seed_base": 80260000,
+    "_random_candidate_comment": "Three-condition design (app/experiment/conditions.py): Candidate, Standard and Random in one of six counterbalanced orders. The Random candidate is drawn once per evaluation from the scored candidates outside the recommended top_n, with seed random_candidate_seed_base + participant sequence; the draw, seed and pool are stored with the evaluation. Participants already assigned CS / SC keep the two-condition design. PLACEHOLDER: seeds and the allocation method are PILOT_PLACEHOLDER values, not research decisions.",
     "_condition_seed_comment": "Baseline keeps each task's random_seed. Standard and candidate use different seeds with the same task parameters, so the target sequence is not replayed. The seeds are not claimed to be statistically equivalent.",
     "condition_familiarization_enabled": true,
     "condition_familiarization_trial_count": {"flick": 3, "tracking": 1, "switching": 1},

@@ -165,7 +165,10 @@ class Repository:
 
     @staticmethod
     def _ensure_condition_order(conn: sqlite3.Connection, player_id: str, sequence: int):
-        """Return the stored CS/SC assignment, assigning it once from the participant sequence."""
+        """Return the stored condition-order assignment, assigning it once from the participant sequence.
+
+        New participants get a three-condition order; stored CS / SC (legacy) orders are kept.
+        """
         row = conn.execute(
             """SELECT condition_order_group, condition_order_json, condition_assignment_method
                FROM players WHERE player_id = ?""",
@@ -895,8 +898,9 @@ class Repository:
                        standard_crosshair_id, standard_crosshair_snapshot_json,
                        initial_baseline_sessions_json, condition_order_group, condition_order_json,
                        condition_assignment_method, current_position, status, protocol_version,
-                       protocol_snapshot_json)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       protocol_snapshot_json, random_candidate_id, random_candidate_seed,
+                       random_candidate_pool_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     evaluation.player_id, now, now, evaluation.recommendation_id,
                     evaluation.selected_candidate_id, evaluation.standard_crosshair_id,
@@ -907,6 +911,9 @@ class Repository:
                     str(evaluation.status), evaluation.protocol_version,
                     json.dumps(evaluation.protocol_snapshot, sort_keys=True)
                     if evaluation.protocol_snapshot else None,
+                    evaluation.random_candidate_id, evaluation.random_candidate_seed,
+                    json.dumps(evaluation.random_candidate_pool, sort_keys=True)
+                    if evaluation.random_candidate_pool is not None else None,
                 ),
             )
             conn.execute(
@@ -916,9 +923,9 @@ class Repository:
             )
         evaluation.evaluation_id = cursor.lastrowid
         evaluation.created_at = evaluation.updated_at = now
-        log.info("condition_evaluation_started evaluation_id=%s player_id=%s group=%s candidate=%s",
+        log.info("condition_evaluation_started evaluation_id=%s player_id=%s group=%s candidate=%s random=%s",
                  evaluation.evaluation_id, evaluation.player_id, evaluation.condition_order_group,
-                 evaluation.selected_candidate_id)
+                 evaluation.selected_candidate_id, evaluation.random_candidate_id)
         return evaluation
 
     @staticmethod
@@ -930,6 +937,8 @@ class Repository:
         data["status"] = EvaluationStatus(data["status"])
         raw_protocol = data.pop("protocol_snapshot_json")
         data["protocol_snapshot"] = json.loads(raw_protocol) if raw_protocol else None
+        raw_pool = data.pop("random_candidate_pool_json", None)
+        data["random_candidate_pool"] = json.loads(raw_pool) if raw_pool else None
         return ConditionEvaluation(**data)
 
     def get_condition_evaluation(self, evaluation_id: int) -> ConditionEvaluation | None:
@@ -963,7 +972,7 @@ class Repository:
         return self._row_to_task_assessment(row) if row else None
 
     def advance_condition_evaluation(self, evaluation_id: int) -> ConditionEvaluation:
-        """Move to the second condition (or complete) once the current condition assessment is complete."""
+        """Move to the next condition (or complete) once the current condition assessment is complete."""
         evaluation = self.get_condition_evaluation(evaluation_id)
         if evaluation is None:
             raise RepositoryError(f"Unknown evaluation {evaluation_id}")
@@ -972,10 +981,10 @@ class Repository:
         assessment = self.get_evaluation_task_assessment(evaluation_id, evaluation.current_position)
         if assessment is None or assessment.status != AssessmentStatus.COMPLETED:
             return evaluation
-        if evaluation.current_position == 1:
-            position, status = 2, EvaluationStatus.IN_PROGRESS
+        if evaluation.current_position < evaluation.condition_count:
+            position, status = evaluation.current_position + 1, EvaluationStatus.IN_PROGRESS
         else:
-            position, status = 2, EvaluationStatus.COMPLETED
+            position, status = evaluation.current_position, EvaluationStatus.COMPLETED
         with self.db.transaction() as conn:
             conn.execute(
                 """UPDATE condition_evaluations SET updated_at = ?, current_position = ?, status = ?

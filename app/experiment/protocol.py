@@ -27,8 +27,8 @@ from typing import Any
 from app.config.research import ResearchParameters
 from app.experiment.conditions import (
     CONDITION_ASSIGNMENT_METHOD,
-    CONDITION_ORDER_GROUPS,
     CONDITION_ORDER_METHOD,
+    THREE_CONDITION_GROUPS,
 )
 from app.experiment.task_order import (
     ASSIGNMENT_METHOD,
@@ -70,6 +70,7 @@ class ExperimentProtocol:
     condition_familiarization_trial_count: dict[str, int]
     condition_familiarization_random_seed: dict[str, int]
     condition_rest_seconds: float
+    random_candidate_seed_base: int = 0
     tasks: dict[str, dict[str, Any]] = field(default_factory=dict)
     environment: dict[str, Any] = field(default_factory=dict)
     baseline_crosshair: dict[str, Any] = field(default_factory=dict)
@@ -127,7 +128,8 @@ class ExperimentProtocol:
                 "experimental": False,
             },
             "condition_design": {
-                "conditions": ["baseline", "standard", "candidate"],
+                "conditions": ["baseline", "standard", "candidate", "random"],
+                "random_candidate_seed_base": self.random_candidate_seed_base,
                 "condition_order_method": self.condition_order_method,
                 "condition_assignment_method": self.condition_assignment_method,
                 "available_condition_orders": list(self.available_condition_orders),
@@ -175,8 +177,10 @@ def build_protocol(research: ResearchParameters) -> ExperimentProtocol:
             condition_assignment_method=str(data["condition_assignment_method"]),
             available_condition_orders=tuple(str(g) for g in data["available_condition_orders"]),
             condition_random_seed={
-                c: {t: int(data["condition_random_seed"][c][t]) for t in TASKS} for c in ("standard", "candidate")
+                c: {t: int(data["condition_random_seed"][c][t]) for t in TASKS}
+                for c in ("standard", "candidate", "random")
             },
+            random_candidate_seed_base=int(data["random_candidate_seed_base"]),
             condition_familiarization_enabled=bool(data["condition_familiarization_enabled"]),
             condition_familiarization_trial_count={
                 t: int(data["condition_familiarization_trial_count"][t]) for t in TASKS
@@ -221,9 +225,9 @@ def build_protocol(research: ResearchParameters) -> ExperimentProtocol:
         problems.append(f"condition_order_method must be {CONDITION_ORDER_METHOD!r}")
     if protocol.condition_assignment_method != CONDITION_ASSIGNMENT_METHOD:
         problems.append(f"condition_assignment_method must be {CONDITION_ASSIGNMENT_METHOD!r}")
-    if set(protocol.available_condition_orders) != set(CONDITION_ORDER_GROUPS) \
-            or len(protocol.available_condition_orders) != len(CONDITION_ORDER_GROUPS):
-        problems.append("available_condition_orders must be CS and SC")
+    if protocol.available_condition_orders != tuple(THREE_CONDITION_GROUPS):
+        problems.append("available_condition_orders must be the six three-condition orders "
+                        + ", ".join(THREE_CONDITION_GROUPS) + " in this order")
     if any(n < 0 for n in protocol.condition_familiarization_trial_count.values()):
         problems.append("condition_familiarization_trial_count must be >= 0")
     if protocol.condition_rest_seconds < 0:
@@ -234,7 +238,7 @@ def build_protocol(research: ResearchParameters) -> ExperimentProtocol:
     }
     for task in TASKS:
         if len({seeds[task] for seeds in experimental_seeds.values()}) != len(experimental_seeds):
-            problems.append(f"baseline, standard and candidate seeds must differ for {task}")
+            problems.append(f"baseline, standard, candidate and random seeds must differ for {task}")
     if problems:
         raise ValidationError("Invalid protocol parameters: " + "; ".join(problems))
     return protocol

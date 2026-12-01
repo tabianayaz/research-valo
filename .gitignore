@@ -11,3 +11,7 @@ __pycache__/
 
 # Separate clone of another repository.
 research-valo/
+
+# Separate clones / nested repos with their own git history.
+/claude skill/
+/unity ver/

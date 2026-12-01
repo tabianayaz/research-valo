@@ -148,10 +148,18 @@ Implementation: `app/experiment/conditions.py`, `app/experiment/evaluation.py`,
 
 - **CONFIRMED**: initial baseline (three tasks) → analysis → recommendation
   (generated once per cycle) → the participant selects one candidate
-  (“Select for crosshair evaluation”, confirmation dialog) → the stored order
-  CS or SC → first condition → second condition → descriptive three-condition
-  comparison. Each condition is one controlled three-task assessment in the
-  participant's stored task order.
+  (“Select for crosshair evaluation”, confirmation dialog) → a Random candidate
+  is drawn → the stored order (e.g. CSR) → one condition after another →
+  descriptive comparison of all conditions. Each condition is one controlled
+  three-task assessment in the participant's stored task order.
+- **CONFIRMED** (schema 7): three post-baseline conditions. **Candidate** = the
+  selected recommended candidate; **Standard** = the baseline crosshair again;
+  **Random** = one candidate drawn at random from the scored candidates outside
+  the recommended top N. Candidate vs Random tests whether the recommendation
+  score picks better crosshairs than chance; Standard separates practice from
+  crosshair effects.
+- **CONFIRMED**: participants assigned before schema 7 keep their stored CS / SC
+  order and run Candidate and Standard only (legacy two-condition design).
 - **CONFIRMED**: the participant cannot change the condition order. In
   participant mode, controlled candidate runs outside an evaluation are refused;
   the individual-task debug launch remains available only in
@@ -159,16 +167,20 @@ Implementation: `app/experiment/conditions.py`, `app/experiment/evaluation.py`,
 
 ### 3. Deterministic assignment
 
-- **CONFIRMED**: `condition_assignment_method =
-  participant_sequence_alternating_crossed_6x2`:
+- **CONFIRMED**: `condition_assignment_method = participant_sequence_latin_6x6`:
+  `index = ((sequence − 1) + (sequence − 1) // 6) % 6` into the six orders
+  CSR, CRS, SCR, SRC, RCS, RSC (C = Candidate, S = Standard, R = Random).
+  Every block of six participants contains each condition order once and each
+  task order once; 36 participants contain every pair once; each condition is
+  in each position equally often. It uses the same immutable participant
+  sequence as the task-order rotation and no random number generator.
+- **CONFIRMED**: legacy participants: `participant_sequence_alternating_crossed_6x2`,
   `index = ((sequence − 1) + (sequence − 1) // 6) % 2`, CS if 0, SC if 1.
-  It uses the same immutable participant sequence as the task-order rotation
-  and no random number generator.
 - **CONFIRMED**: `players.condition_order_group`, `condition_order_json` and
   `condition_assignment_method` are written once and protected by a database
   trigger; each evaluation stores a frozen copy. Resuming never re-assigns.
 - **PLACEHOLDER**: the allocation method itself (chosen so that every block of
-  12 participants contains each task order once with CS and once with SC).
+  six participants contains each task order and each condition order once).
 - **RESEARCH DECISION REQUIRED**: the final allocation strategy and handling of
   participants who do not complete both conditions.
 
@@ -196,6 +208,15 @@ Implementation: `app/experiment/conditions.py`, `app/experiment/evaluation.py`,
   `selected_candidate_id` and the initial baseline sessions; a trigger makes
   them immutable and the application never changes the choice. Each candidate
   session stores `selected_candidate_id` and its own crosshair snapshot.
+- **CONFIRMED**: the Random candidate is drawn once, when the evaluation starts,
+  from every scored candidate outside the top N (the full ranking is stored with
+  each recommendation run since schema 7; older runs fall back to the current
+  candidate pool without scores). Seed = `random_candidate_seed_base` +
+  participant sequence (deterministic). `random_candidate_id`, the seed and the
+  pool (ids, ranks, scores) are stored with the evaluation and are immutable.
+  The evaluation cannot start if no candidate is left outside the top N.
+- **PLACEHOLDER**: `random_candidate_seed_base` and the Random condition seeds
+  (`condition_random_seed.random`).
 
 ### 7. STANDARD crosshair
 
@@ -231,14 +252,14 @@ Implementation: `app/experiment/conditions.py`, `app/experiment/evaluation.py`,
 ### 10. Transition and rest
 
 - **CONFIRMED**: between conditions the participant sees only neutral text
-  (“Next assessment: Crosshair evaluation”, “part n of 2”). No performance
+  (“Next assessment: Crosshair evaluation”, “part n of 3”; legacy: “of 2”). No performance
   results are shown before or between conditions (the session-end screen hides
   the hit/miss summary in evaluation runs).
-- **CONFIRMED**: CS/SC, the allocation method, the hypothesis, the score formula
+- **CONFIRMED**: the condition order, which part is Random, the allocation method, the hypothesis, the score formula
   and the rationale are not shown on the assessment screens; researcher/debug
   mode shows the evaluation metadata.
 - **PLACEHOLDER**: `condition_rest_seconds = 0` (no enforced rest). The start
-  button for the second condition stays disabled until the configured rest has
+  button for each later condition stays disabled until the configured rest has
   elapsed. No duration is proposed by the software.
 - **RESEARCH DECISION REQUIRED**: the rest duration, and whether the
   Recommendation page (scores, rules, explanations) is shown to participants or
@@ -247,7 +268,8 @@ Implementation: `app/experiment/conditions.py`, `app/experiment/evaluation.py`,
 ### Comparison, analysis and historical data
 
 - **CONFIRMED**: the comparison reports Baseline→Standard, Baseline→Candidate
-  and Standard→Candidate per metric in descriptive wording (e.g. “Candidate
+  and Standard→Candidate, plus Baseline→Random, Standard→Random and
+  Random→Candidate when the evaluation has a Random condition, per metric in descriptive wording (e.g. “Candidate
   condition was 4.2% lower than Standard condition.”) with caveats (single
   sessions, order effect, different seeds, repetition). No inferential
   statistics are computed.
