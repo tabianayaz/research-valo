@@ -4,6 +4,14 @@ Graduation research (HCI / FPS aiming): a crosshair recommendation system for FP
 Flow: measure -> analyze -> recommend crosshair candidates -> try -> re-measure -> compare.
 The full spec and milestone status are in `README.md`; the experiment protocol is in `docs/experiment_protocol.md`.
 
+## Weekly cycle (until April 2027)
+
+Every Wednesday the user reports to the professor, then pastes his comments here.
+For each comment: add it to `docs/professor_feedback_log.md` (meaning, response, status),
+act on it, and update `docs/research_plan.md` if the schedule changes. Next week's deck goes in
+`docs/slides/progress_report_YYYY-MM-DD.pptx` (Japanese, plain style: bold term → short description,
+no decoration). Explanations to the user are in English; slides are in Japanese.
+
 ## Layout
 
 | Path | What it is |
