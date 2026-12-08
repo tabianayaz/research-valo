@@ -24,7 +24,7 @@ the analysis. This adds about three weeks of building before the pilot.
 
 | Phase | Weeks (Wed) | Goal | Done when |
 |---|---|---|---|
-| 1. Score + game design | 12/9 – 12/16 | Score definition agreed; three mini-games specified | Professor agrees on scenes, weights, V and dropping F |
+| 1. Score + game design | 12/9 – 12/23 | Score definition agreed; three mini-games specified | Professor agrees on scenes, weights, V and dropping F (proposals sent 12/16) |
 | 2. Build the mini-games | 12/16 – 1/6 | Three Unity scenes with logging and the crosshair renderer | Each game logs e / r / h + survival in the same format as the prototype |
 | 3. Manipulation check + pilot | 1/6 – 1/13 | Bad vs good crosshair gives a clear difference; 2–3 pilot participants | Scenes adjusted until the difference is clear; session length known |
 | 4. Main experiment | 1/13 – 2/10 | Collect data | 12 participants minimum (18 if possible; multiples of 6 keep the orders balanced) |
@@ -32,6 +32,15 @@ the analysis. This adds about three weeks of building before the pilot.
 | 6. Thesis | 3/10 – 4/end | Write and submit | Full draft by mid-April, revisions from professor, submit |
 
 **Progress 2026-12-06:** first versions of all three games are built and tested (`unity ver/Assets/Research/`): exact crosshair, logging in the prototype's format (checked against the prototype's own measure functions). Remaining for phase 2: professor's feedback on the scenes, tuning (colours, sizes, timings), handing session settings from the prototype to Unity, and importing Unity sessions into the prototype for analysis.
+
+**12/9 comments → proposals in the 12/16 report** (waiting for the professor's agreement before implementing):
+new V/P/O computed from the crosshair's pixels on the games' wall colour (V = size × contrast,
+O = share of the target covered, P = centre distance incl. a centre dot); exclude candidates that cover
+> 50 % of game B's head; F dropped and every candidate drawn exactly from its share code (both renderers
+already draw dots and outer lines); weights from the game that stresses each part (wV = min(e_A, 1),
+wO = 1 − h_B, wP = 1 − r_C), linear in the main analysis, x² and 1 − (1 − x)² as an extra analysis;
+fire-back times fixed, chosen in the pilot so that survival with the standard crosshair ≈ 50 %;
+validation mainly in the mini-games. Trial numbers: `scripts/score_revision_trial.py`.
 
 Winter break (around 12/24 – 1/5): no meeting assumed; use it for recruitment and buffer.
 
@@ -46,9 +55,9 @@ Winter break (around 12/24 – 1/5): no meeting assumed; use it for recruitment 
 | Wednesday | Report | Work before it |
 |---|---|---|
 | 12/9 | Figures for crosshair parts and V/P/O, F explained, continuous weights + trial calculation, BL = (e, r, h), 3 mini-game proposal (deck v3) | — |
-| 12/16 | Agreed score definition; mini-game specs; first Unity scene | Implement continuous weights + new V in the prototype; spec each game (layout, colours, enemy timing, logging) |
-| 12/23 | Two scenes playable | Build B and C; crosshair renderer in Unity matches the prototype |
-| 1/6 | All three scenes + logging; manipulation check plan | Finish A; export logs in the prototype's format |
+| 12/16 | Answers to the 12/9 comments: V/P/O formulas, share code, new V/P/O + trial, game ↔ measure ↔ weight table, why these scenes, fire-back time, validation plan (deck `progress_report_2026-12-16.pptx`) | Done: trial calculation, figures, play-test numbers |
+| 12/23 | Score v2 in the prototype; exact candidate shapes in both renderers | After agreement: implement new V/P/O + exclusion rule + weights in `engine.py` (tests); export full shapes to Unity; fix game C's pre-movement rule; manipulation-check crosshair pairs |
+| 1/6 | Manipulation check plan + settings hand-over | Session settings Python → Unity; import Unity sessions into the prototype |
 | 1/13 | Manipulation check + pilot results | Run bad-vs-good crosshair check and 2–3 pilot participants; adjust scenes |
 | 1/20 – 2/3 | Progress: N done, data checks | Main experiment; check each session's data the same day |
 | 2/10 | Data collection finished + Q1 results | Freeze the dataset (commit + backup); practice-effect analysis |
