@@ -287,6 +287,12 @@ class Repository:
         ).fetchone()
         return self._row_to_source(row) if row else None
 
+    def get_source(self, source_id: int) -> CrosshairSource | None:
+        row = self._conn.execute(
+            "SELECT * FROM crosshair_sources WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        return self._row_to_source(row) if row else None
+
     def list_source_listings(self) -> list[SourceListing]:
         sources = self._conn.execute(
             "SELECT * FROM crosshair_sources ORDER BY source_id"

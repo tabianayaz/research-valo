@@ -15,13 +15,17 @@ from enum import StrEnum
 from app.crosshair.mapping import Fidelity, map_valorant_profile
 from app.data.models import CrosshairRole, CrosshairSource, ImportMethod
 from app.data.repository import Repository
-from app.scraper.parsers import CrosshairCodeError, parse_valorant_code, resolve_primary
+from app.scraper.parsers import (
+    VALORANT_FORMAT,
+    CrosshairCodeError,
+    parse_valorant_code,
+    resolve_primary,
+)
 from app.scraper.scraper_base import SourceRecord
 from app.utils.logging import get_logger
 
 log = get_logger("scraper.importer")
 
-VALORANT_FORMAT = "valorant_share_code"
 CODE_FIELD = re.compile(r"^\d+;")
 FIELD_SEPARATOR = re.compile(r"\t|,")
 

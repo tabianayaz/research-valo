@@ -24,10 +24,10 @@ the analysis. This adds about three weeks of building before the pilot.
 
 | Phase | Weeks (Wed) | Goal | Done when |
 |---|---|---|---|
-| 1. Score + game design | 12/9 – 12/23 | Score definition agreed; three mini-games specified | Professor agrees on scenes, weights, V and dropping F (proposals sent 12/16) |
+| 1. Score + game design | 12/9 – 1/6 | Score definition agreed; three mini-games specified; experiment design drafted | Agreed 12/16: drop F + draw exactly, linear weights, pixel O. Open (12/23 proposals): drop P, A ↔ V / B ↔ O / C check scene, 2 × 2 check, fire-back time from beginner match videos. Real-game check titles fixed by the professor: VALORANT, CS2, Overwatch 2. Full experiment design on 1/6 |
 | 2. Build the mini-games | 12/16 – 1/6 | Three Unity scenes with logging and the crosshair renderer | Each game logs e / r / h + survival in the same format as the prototype |
-| 3. Manipulation check + pilot | 1/6 – 1/13 | Bad vs good crosshair gives a clear difference; 2–3 pilot participants | Scenes adjusted until the difference is clear; session length known |
-| 4. Main experiment | 1/13 – 2/10 | Collect data | 12 participants minimum (18 if possible; multiples of 6 keep the orders balanced) |
+| 3. Manipulation check + pilot | 1/6 – 1/20 | Bad vs good crosshair gives a clear difference; 2–3 pilot participants | Scenes adjusted until the difference is clear; session length known |
+| 4. Main experiment | 1/20 – 2/10 (3 weeks; was 4) | Collect data | 12 participants minimum (18 if possible; multiples of 6 keep the orders balanced) |
 | 5. Analysis | 2/10 – 3/3 | Answer the research questions | Results tables and figures for Q1–Q3 below |
 | 6. Thesis | 3/10 – 4/end | Write and submit | Full draft by mid-April, revisions from professor, submit |
 
@@ -56,9 +56,9 @@ Winter break (around 12/24 – 1/5): no meeting assumed; use it for recruitment 
 |---|---|---|
 | 12/9 | Figures for crosshair parts and V/P/O, F explained, continuous weights + trial calculation, BL = (e, r, h), 3 mini-game proposal (deck v3) | — |
 | 12/16 | Answers to the 12/9 comments: V/P/O formulas, share code, new V/P/O + trial, game ↔ measure ↔ weight table, why these scenes, fire-back time, validation plan (deck `progress_report_2026-12-16.pptx`) | Done: trial calculation, figures, play-test numbers |
-| 12/23 | Score v2 in the prototype; exact candidate shapes in both renderers | After agreement: implement new V/P/O + exclusion rule + weights in `engine.py` (tests); export full shapes to Unity; fix game C's pre-movement rule; manipulation-check crosshair pairs |
-| 1/6 | Manipulation check plan + settings hand-over | Session settings Python → Unity; import Unity sessions into the prototype |
-| 1/13 | Manipulation check + pilot results | Run bad-vs-good crosshair check and 2–3 pilot participants; adjust scenes |
+| 12/23 | Answers to the 12/16 comments: old formulas, code length, O formula, V/O instead of V/P/O, scenes split by "see the crosshair" / "see the enemy", 2 × 2 check, recorded values, fire-back plan, 3 titles (deck `progress_report_2026-12-23.pptx`) | Done: `scripts/score_two_terms_trial.py`, figures |
+| 1/6 | Experiment design draft; exact shapes done | Winter break: ~~draw candidates exactly from the share code~~ (done 12/21); game C fires and logs h/e, pre-movement rule fixed; B's wall mid-grey (if agreed); measure ~50 beginner engagements from match videos; write the experiment design (participants, conditions, order, trials, measures, analysis) |
+| 1/13 | Manipulation check (2 × 2) + pilot results | Run the 2 × 2 check and 2–3 pilot participants; adjust scenes; settings hand-over Python → Unity; import Unity sessions into the prototype |
 | 1/20 – 2/3 | Progress: N done, data checks | Main experiment; check each session's data the same day |
 | 2/10 | Data collection finished + Q1 results | Freeze the dataset (commit + backup); practice-effect analysis |
 | 2/17 | Q2 results | Recommended vs Random |

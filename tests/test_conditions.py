@@ -507,6 +507,9 @@ def test_condition_session_linking_and_export_metadata(context, qapp, tmp_path) 
     payload = json.loads((folder / "session.json").read_text(encoding="utf-8"))
     assert payload["condition_metadata"]["evaluation_id"] == evaluation.evaluation_id
     assert payload["condition_metadata"]["initial_baseline_session_id"] == initial_flick
+    # What the participant saw is recorded with the session and in the export (exact share-code shape).
+    assert payload["crosshair_shape"]["origin"] in ("share_code", "research_config")
+    assert session.crosshair_snapshot["drawn_shape"] == payload["crosshair_shape"]
 
 
 def test_participant_facing_evaluation_text_is_neutral(context) -> None:

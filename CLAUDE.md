@@ -11,7 +11,9 @@ For each comment: add it to `docs/professor_feedback_log.md` (meaning, response,
 act on it, and update `docs/research_plan.md` if the schedule changes. Next week's deck goes in
 `docs/slides/progress_report_YYYY-MM-DD.pptx` (Japanese, plain style: bold term → short description,
 no decoration), built with `docs/slides/src/build_progress_report.js` (pptxgenjs; run instructions in
-its header; each week's deck has its own `build_progress_report_<date>[_vN].js`). Crosshair figures
+its header; each week's deck has its own `build_progress_report_<date>[_vN].js`; pptxgenjs is installed in
+the git-ignored `docs/slides/src/node_modules`, so run from the repo root with
+`NODE_PATH=E:/project/research/docs/slides/src/node_modules` and `SKILL_DIR=<pptx skill dir>`). Crosshair figures
 come from `docs/slides/src/render_crosshair_figures.py` (the app's own renderer). Check every slide by exporting PNGs through PowerPoint (COM); the pptx skill's
 validate.py does not run on this PC. Explanations to the user are in English; slides are in Japanese.
 Terms: say the measure itself (クリック誤差比 / ターゲット上の時間割合 / 命中率) and **改善量**
@@ -53,6 +55,9 @@ Read them with `unzip -p <file> word/document.xml`. Add new ones as `[AuthorYY] 
 - Shared research code lives in `unity ver/Assets/Research/` (see its README): exact C# port of the
   crosshair renderer (`CrosshairOverlay`), crosshairs from the database in
   `StreamingAssets/Research/crosshairs.json`, and `SessionLogger` writing the prototype's export layout.
+  Candidates are drawn exactly from their share code (centre dot, outer lines; decided 12/16), in both
+  versions: `app/crosshair/display.py` decides the drawn shape; the 7-parameter `CrosshairConfig` is still
+  the research model, the de-duplication key and the score's input.
   After changing crosshairs or `app/crosshair/`, rerun `.venv\Scripts\python scripts\unity_export.py`
   and the Unity EditMode tests. Editor: `E:\Unity\version\6000.5.7f1\Editor\Unity.exe` (batch-mode
   tests only when the editor is closed: no `Temp/UnityLockfile`). Batch mode changes

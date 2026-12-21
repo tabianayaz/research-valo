@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from app.analysis.metrics import ANALYSIS_VERSION, METRICS, SessionAnalysis
+from app.crosshair.display import shape_for, shape_payload
 from app.data.repository import Repository
 from app.utils.timing import utc_now_iso
 
@@ -112,6 +113,10 @@ def export_session(repo: Repository, analysis: SessionAnalysis, exports_dir: Pat
                 "x", "y", "is_hit"], event_rows)
 
     crosshair = repo.get_crosshair(session.crosshair_id)
+    drawn = None
+    if crosshair is not None:   # what the participant saw (share-code shape for candidates, see crosshair/display.py)
+        source = repo.get_source(crosshair.source_id) if crosshair.source_id is not None else None
+        drawn = shape_payload(*shape_for(crosshair, source))
     payload = {
         "exported_at": utc_now_iso(),
         "analysis_version": ANALYSIS_VERSION,
@@ -119,6 +124,7 @@ def export_session(repo: Repository, analysis: SessionAnalysis, exports_dir: Pat
         "task_order_metadata": dict(zip(SESSION_ORDER_COLUMNS, order_values)),
         "condition_metadata": dict(zip(CONDITION_COLUMNS, condition_values)),
         "crosshair": asdict(crosshair) if crosshair else None,
+        "crosshair_shape": drawn,
         "metrics": {
             name: {"value": value, "unit": METRICS[name].unit, "label": METRICS[name].label}
             for name, value in analysis.metrics.items()

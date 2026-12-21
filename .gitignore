@@ -15,3 +15,8 @@ research-valo/
 # Separate clones / nested repos with their own git history.
 /claude skill/
 /unity ver/
+
+# pptxgenjs for the slide scripts (npm install pptxgenjs in docs/slides/src)
+node_modules/
+# Office lock files of open decks
+~$*

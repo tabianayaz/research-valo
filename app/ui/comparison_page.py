@@ -33,7 +33,7 @@ from app.analysis.comparison import (
 from app.analysis.export import export_rows
 from app.analysis.metrics import ANALYSIS_VERSION, METRICS, format_metric
 from app.app_context import AppContext
-from app.crosshair.config import CrosshairConfig
+from app.crosshair.display import display_shape
 from app.data.models import NON_ANALYSED_STAGES, Condition, ExperimentType, TrialResult
 from app.ui.charts import BASELINE_COLOR, CANDIDATE_COLOR, ChartCanvas
 from app.ui.components import Banner, BasePage, Card, PageId, combo_box, label, secondary_button
@@ -241,7 +241,7 @@ class ComparisonPage(BasePage):
         holder.setLayout(row)
         thumb = QLabel()
         if crosshair is not None:
-            pixmap = thumbnail(CrosshairConfig.from_record(crosshair).to_shape(), self.context.research,
+            pixmap = thumbnail(display_shape(self.context.repository, crosshair), self.context.research,
                                self.devicePixelRatioF())
             if pixmap is not None:
                 thumb.setPixmap(pixmap)

@@ -6,6 +6,35 @@ Status: **open** / **answered** (in a report) / **done** (change made).
 
 ---
 
+## 12/16 deck comments (Google Slides, 12/12–12/16; report: `docs/slides/progress_report_2026-12-23.pptx`)
+
+Comments on `progress_report_2026-12-16.pptx`, summarised by the user (`Downloads/Crosshair_progress_report_summary.md`).
+Red replies to the 6 questions on p.14. No comment on p.1, 2, 13. Numbers: `scripts/score_two_terms_trial.py`.
+
+| # | Comment | Meaning | Response | Status |
+|---|---|---|---|---|
+| 1 | p.3: no figure, can't relate looks to values; why "7 − 1" not 6; why clip instead of defining V on 0–1; logic of P and O (bounding rectangle?) | Old formulas unclear | 7 = WCAG's highest level (7:1); CR runs 1–21, so 1 → 0 and ≥ 7 → 1 (written 7 − 1 to show the origin). Old P/O were length ratios (centre → inner edge ÷ 12, centre → outer edge ÷ 30), not areas. All replaced: new V is 0–1 by construction (no clipping), new O is an area. Figures are on the new-formula slides | answered in 12/23 p.3 |
+| 2 | p.4: still unclear why the same shape has codes of different length | Explain defaults | Real example: #4's code (164 characters, every key written, white written as custom colour FFFFFF) and a 32-character code draw the identical crosshair (checked with the parser) | answered in 12/23 p.4 |
+| 3 | p.5: nice summary; unit of thickness/size/length — pixels? | Unit | In this study 1 = 1 pixel on a 1920×1080 screen | answered in 12/23 p.4 |
+| 4 | p.6: so the conclusion is to draw the centre dot? | Confirm | Yes, and the outer lines; all 15 drawn exactly from the code (Q2 approved) | done 12/21 (see #14) |
+| 5 | p.7: latest version separate from p.3? V reasonable; O's "circle" unclear but idea OK; P unnecessary when there is a centre dot; are the ~9 share-code elements aggregated into V/O/P, and why these three? | Justify aggregation; question P | Table: which element changes V and O. Why aggregate: 15 candidates × ~9 elements cannot be estimated from 12–18 participants, so elements are summarised into what they do while aiming: "can I see my crosshair" (V) and "can I see the enemy" (O). **Proposal: drop P** (the dot's effect is already in V and O; ranking barely changes: equal weights with P 18, 8, 20; without 18, 8, 5) | answered in 12/23 p.6–7 (proposal) |
+| 6 | p.8: exact O formula; fully pixel-based (crosshair area / blue circle)? Opacity must count, else #11 would be 0 not 0.29 | Formula detail | Yes, pixels, opacity-weighted: O = 1 − Σ(opacity of crosshair pixels inside the target circle) ÷ (pixels in the circle). #11 on B's head: 112 pixels all covered at opacity 0.6 → 67.2 ÷ 112 = 0.60 → O = 0.40 | answered in 12/23 p.5 |
+| 7 | p.9: list the recorded values (click error ratio is computed; click count is recorded) | Raw vs derived | Table of recorded values (per frame, per event, per trial) and computed values (e, h, r, survival) | answered in 12/23 p.10 |
+| 8 | p.9: hit rate matters in A and C too; low click error is better outside A too | Don't restrict measures per game | Agreed: every game records and reports e, h and survival (C also r; C made to require firing so it has h and e). No "main value" | answered in 12/23 p.10 (C firing: to implement) |
+| 9 | p.9: reason for one "main value" per game unclear | Same | Dropped. The weights use the same measure in each game (miss rate 1 − h) | answered in 12/23 p.8 |
+| 10 | p.10 / Q4: linear is fine; but the experiment design itself is still to come | Linear agreed; full design needed | Linear kept. Full experiment design draft over the winter break, for 1/6 | decided; design open |
+| 11 | p.11: reasons broadly OK, but the colour argument for A applies to B and C too | Colour is not specific to A | Agreed. Redesign so the scenes separate the two: A = crosshair hard to see (light walls, white CR 2.0), B = enemy hard to see (12 px head) on a mid-grey wall where white and black are equally visible (V 0.36 vs 0.37), C = both (check scene, not used for weights). Verified by a 2 × 2 manipulation check (A, B × colour-only pair, gap-only pair) | answered in 12/23 p.8–9 (proposal) |
+| 12 | p.12 / Q5: base the fire-back time on real engagement duration at the target players' level, not experts | Ground the time in real play | No published figures found for beginner engagement length. Plan: measure from low-rank (VALORANT Iron–Silver) match videos, about 50 engagements, from the enemy first appearing until the fight ends; use the median per situation; check in the pilot that survival with the standard is not near 0 % or 100 % | answered in 12/23 p.11; measurement to do |
+| 13 | Q1: if P/O are about how much of the target is hidden, good idea | O approved | O kept as the area term | decided |
+| 14 | Q2: drop F for now; instead reproduce the dot and outer lines | Approved | Done 12/21: `app/crosshair/display.py` (experiment window, thumbnails, session snapshot + export `crosshair_shape`); `scripts/unity_export.py` writes each crosshair's drawn `shape` (15 from share codes) + Qt-checked golden cases `db_<id>_drawn`; Unity `CrosshairShapeData`, `CrosshairOverlay` draws it, `session.json` `crosshair_shape`. Python 264 tests, Unity 24 EditMode tests pass. The score (engine.py) still uses the 7 parameters and F until score v2 is agreed | done |
+| 15 | Q3: can't judge the game ↔ weight mapping; hiding area and colour seem mixed | Separate colour and area | See #5, #11: two terms, A ↔ V, B ↔ O, C check scene; wV = 1 − h_A, wO = 1 − h_B | answered in 12/23 p.8 (proposal) |
+| 16 | Q6: wants it tried on about 3 titles | Real-game check on 3 titles | Titles are fixed: he had already told the user VALORANT, CS2 and Overwatch 2 (all have dot/outline settings and practice modes). Small ABAB check per title after the main experiment; issue: units differ per title, so crosshairs must be converted and the difference reported | decided (titles); method answered in 12/23 p.12 |
+
+Found while answering: on game A's light wall most of the 15 candidates (no outline) have V 0.03–0.10, so the
+recommendation range is narrow; consider adding outlined / differently coloured candidates.
+
+---
+
 ## v3 deck comments (12/9) + email (report: `docs/slides/progress_report_2026-12-16.pptx`)
 
 Comments on `progress_report_2026-12-09_v3.pptx` (12 slides), summarised from Japanese by the user.

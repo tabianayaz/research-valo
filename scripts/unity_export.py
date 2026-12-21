@@ -3,12 +3,14 @@
 Writes into the Unity project (``unity ver/``):
 
 * ``Assets/StreamingAssets/Research/crosshairs.json`` — every crosshair in the
-  research database (id, name, role, fidelity + the seven parameters), the
-  experiment background colour and px_per_unit. Unity loads crosshairs by id
-  from this file, so both versions draw the same crosshair.
+  research database (id, name, role, fidelity + the seven parameters + the shape that is
+  actually drawn, see ``app/crosshair/display.py``: candidates from a share code keep their
+  centre dot and outer lines), the experiment background colour and px_per_unit. Unity loads
+  crosshairs by id from this file, so both versions draw the same crosshair.
 * ``Assets/Research/Tests/EditMode/crosshair_golden.json`` — reference
   geometry and pixel maps computed with ``app/crosshair/shape.py`` for every
-  database crosshair plus edge cases. The Unity tests compare the C# port
+  database crosshair (its 7-parameter shape and, as ``db_<id>_drawn``, the shape drawn
+  from its share code) plus edge cases. The Unity tests compare the C# port
   against it. Before writing, every pixel map is checked against the real Qt
   renderer (``render_pixmap``) so the reference matches what the prototype draws.
 
@@ -35,6 +37,7 @@ from PySide6.QtGui import QColor, QGuiApplication  # noqa: E402
 
 from app.config.research import load_research_parameters  # noqa: E402
 from app.crosshair.config import CrosshairConfig  # noqa: E402
+from app.crosshair.display import SHAPE_FROM_CODE, drawn_shape  # noqa: E402
 from app.crosshair.renderer import render_pixmap  # noqa: E402
 from app.crosshair.shape import CrosshairShape, Dot, LineSet, Outline, compute_geometry  # noqa: E402
 from app.data.database import Database  # noqa: E402
@@ -143,6 +146,21 @@ def check_against_qt(shape: CrosshairShape, ppu: float, mapping: dict) -> None:
                 raise AssertionError(f"Qt pixel ({px},{py}) {got.name()} != expected {want} (category {category})")
 
 
+def shape_json(shape: CrosshairShape) -> dict:
+    """CrosshairShapeData in Unity (same keys in crosshairs.json and crosshair_golden.json)."""
+    return {
+        "color": shape.color,
+        "lineSets": [{"offset": float(s.offset), "lengthH": float(s.length_h), "lengthV": float(s.length_v),
+                      "thickness": float(s.thickness), "opacity": float(s.opacity)} for s in shape.line_sets],
+        "hasDot": shape.dot is not None,
+        "dotSize": float(shape.dot.size) if shape.dot else 0.0,
+        "dotOpacity": float(shape.dot.opacity) if shape.dot else 0.0,
+        "hasOutline": shape.outline is not None,
+        "outlineThickness": float(shape.outline.thickness) if shape.outline else 0.0,
+        "outlineOpacity": float(shape.outline.opacity) if shape.outline else 0.0,
+    }
+
+
 def case(name: str, shape: CrosshairShape, ppu: float, config: CrosshairConfig | None = None) -> dict:
     g = compute_geometry(shape, ppu)
     mapping = pixel_map(shape, ppu)
@@ -154,17 +172,7 @@ def case(name: str, shape: CrosshairShape, ppu: float, config: CrosshairConfig |
         "config": config.to_dict() if config else {
             "color": "#FFFFFF", "size": 0.0, "thickness": 0.0, "gap": 0.0,
             "outline_enabled": False, "outline_thickness": 0.0, "opacity": 0.0},
-        "shape": {
-            "color": shape.color,
-            "lineSets": [{"offset": s.offset, "lengthH": s.length_h, "lengthV": s.length_v,
-                          "thickness": s.thickness, "opacity": s.opacity} for s in shape.line_sets],
-            "hasDot": shape.dot is not None,
-            "dotSize": shape.dot.size if shape.dot else 0.0,
-            "dotOpacity": shape.dot.opacity if shape.dot else 0.0,
-            "hasOutline": shape.outline is not None,
-            "outlineThickness": shape.outline.thickness if shape.outline else 0.0,
-            "outlineOpacity": shape.outline.opacity if shape.outline else 0.0,
-        },
+        "shape": shape_json(shape),
         "expected": {
             "fillLayers": [{"rects": flat(layer.rects), "opacity": layer.opacity} for layer in g.fill_layers],
             "outlineRects": flat(g.outline_rects),
@@ -180,6 +188,7 @@ def main() -> None:
     research = load_research_parameters()
     repo = repository()
     crosshairs = sorted(repo.list_crosshairs(), key=lambda c: c.crosshair_id)
+    drawn = {c.crosshair_id: drawn_shape(repo, c) for c in crosshairs}
 
     CROSSHAIRS_OUT.parent.mkdir(parents=True, exist_ok=True)
     CROSSHAIRS_OUT.write_text(json.dumps({
@@ -188,7 +197,8 @@ def main() -> None:
         "background": research.experiment_background_color,
         "crosshairs": [
             {"id": c.crosshair_id, "name": c.name, "role": str(c.role), "fidelity": c.fidelity or "",
-             **CrosshairConfig.from_record(c).to_dict()}
+             **CrosshairConfig.from_record(c).to_dict(),
+             "shapeOrigin": drawn[c.crosshair_id][1], "shape": shape_json(drawn[c.crosshair_id][0])}
             for c in crosshairs
         ],
     }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -198,6 +208,9 @@ def main() -> None:
         config = CrosshairConfig.from_record(c)
         cases.append(case(f"db_{c.crosshair_id}", config.to_shape(), research.px_per_unit, config))
         cases.append(case(f"db_{c.crosshair_id}_ppu1.5", config.to_shape(), 1.5, config))
+        shape, origin = drawn[c.crosshair_id]
+        if origin == SHAPE_FROM_CODE:   # what participants see (centre dot, outer lines)
+            cases.append(case(f"db_{c.crosshair_id}_drawn", shape, research.px_per_unit))
     # Edge cases at shape level (not reachable from a single config).
     cases += [
         case("odd_thickness_gap0", CrosshairShape("#00FF00", (LineSet(0, 5, 5, 3, 1.0),), None, Outline(2, 1.0)), 1.0),
@@ -213,7 +226,8 @@ def main() -> None:
         "source": "app/crosshair/shape.py via scripts/unity_export.py; pixel maps checked against render_pixmap",
         "cases": cases,
     }, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(crosshairs)} crosshairs -> {CROSSHAIRS_OUT.relative_to(ROOT)}")
+    from_code = sum(origin == SHAPE_FROM_CODE for _, origin in drawn.values())
+    print(f"{len(crosshairs)} crosshairs ({from_code} drawn from their share code) -> {CROSSHAIRS_OUT.relative_to(ROOT)}")
     print(f"{len(cases)} golden cases (all match the Qt renderer) -> {GOLDEN_OUT.relative_to(ROOT)}")
 
 

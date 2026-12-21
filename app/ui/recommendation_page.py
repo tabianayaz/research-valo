@@ -14,6 +14,7 @@ from app.analysis.metrics import METRICS, TASK_METRICS, format_metric
 from app.analysis.profile import PROFILE_RULE, build_profile
 from app.app_context import AppContext
 from app.crosshair.config import CrosshairConfig
+from app.crosshair.display import display_shape
 from app.data.models import ConditionEvaluation, ExperimentType
 from app.data.repository import RepositoryError
 from app.experiment.evaluation import EvaluationError, start_evaluation
@@ -354,7 +355,8 @@ class RecommendationPage(BasePage):
         row.setSpacing(18)
         config = CrosshairConfig.from_record(record)
         thumb = QLabel()
-        pixmap = thumbnail(config.to_shape(), self.context.research, self.devicePixelRatioF())
+        pixmap = thumbnail(display_shape(self.context.repository, record), self.context.research,
+                           self.devicePixelRatioF())
         if pixmap is not None:
             thumb.setPixmap(pixmap)
         thumb.setAlignment(Qt.AlignmentFlag.AlignTop)

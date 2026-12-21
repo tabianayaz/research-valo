@@ -34,6 +34,7 @@ from app.crosshair.shape import CrosshairShape, Dot, LineSet, Outline
 from app.utils.validators import ValidationError
 
 PARSER_VERSION = "valorant-code-1"
+VALORANT_FORMAT = "valorant_share_code"   # crosshair_sources.source_format of share codes
 SECTION_MARKERS = {"P": "primary", "A": "ads", "S": "sniper"}
 KEY_PATTERN = re.compile(r"^[01]?[A-Za-z]$")
 HEX_PATTERN = re.compile(r"^[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")

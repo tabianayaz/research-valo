@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from app.app_context import AppContext
 from app.crosshair.config import CrosshairConfig
+from app.crosshair.display import display_shape
 from app.data.models import (
     NON_ANALYSED_STAGES,
     AssessmentStage,
@@ -268,7 +269,8 @@ class AimSelectionPage(BasePage):
         if run is None:
             return
         config = CrosshairConfig.from_record(run.crosshair)
-        pixmap = thumbnail(config.to_shape(), self.context.research, self.devicePixelRatioF())
+        pixmap = thumbnail(display_shape(self.context.repository, run.crosshair), self.context.research,
+                           self.devicePixelRatioF())
         if pixmap is not None:
             self.crosshair_thumb.setPixmap(pixmap)
         self.crosshair_params.setText("  ·  ".join(f"{tr(n)}: {v}" for n, v in parameter_rows(config)))

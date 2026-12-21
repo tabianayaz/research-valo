@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from app import __version__
 from app.app_context import AppContext
-from app.crosshair.config import CrosshairConfig
+from app.crosshair.display import drawn_shape, shape_payload
 from app.crosshair.renderer import paint_shape
 from app.data.models import (
     NON_ANALYSED_STAGES,
@@ -138,7 +138,8 @@ class ExperimentWindow(QWidget):
         self.context = context
         self.config = config
         self.run = run or RunSetup.baseline(context)
-        self.shape = CrosshairConfig.from_record(self.run.crosshair).to_shape()
+        # Exact share-code shape for candidates (centre dot, outer lines); stored in the session snapshot.
+        self.shape, self.shape_origin = drawn_shape(context.repository, self.run.crosshair)
         self.background = QColor(context.research.experiment_background_color)
         self.setWindowTitle(tr(self.title))
         self.setMouseTracking(True)
@@ -344,7 +345,8 @@ class ExperimentWindow(QWidget):
             else f"Placeholder task parameters ({self.experiment_type}_task.confirmed = false).",
             protocol_version=self.protocol.version,
             protocol_snapshot=self.protocol.stored_snapshot(),
-            crosshair_snapshot={**asdict(self.run.crosshair), "px_per_unit": self.context.research.px_per_unit},
+            crosshair_snapshot={**asdict(self.run.crosshair), "px_per_unit": self.context.research.px_per_unit,
+                                "drawn_shape": shape_payload(self.shape, self.shape_origin)},
             assessment_id=self.run.assessment_id,
             assessment_stage=stage,
             task_order_mode=self.run.task_order_mode,
